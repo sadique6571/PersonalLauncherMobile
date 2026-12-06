@@ -24,7 +24,7 @@ public final class HomeActivity extends Activity {
     private MobileTheme theme;
     private AppCatalog catalog;
     private List<AppCatalog.Entry> apps=Collections.emptyList();
-    private AppCatalog.Adapter homeAdapter,drawerAdapter,dockAdapter;
+    private HomeGridAdapter homeAdapter; private AppCatalog.Adapter drawerAdapter,dockAdapter;
     private GridView grid,dock;
     private LinearLayout body,dockShell,widgetCard;
     private EditText search;
@@ -74,8 +74,21 @@ public final class HomeActivity extends Activity {
         List<AppCatalog.Entry> out=new ArrayList<>(); Map<String,AppCatalog.Entry> byKey=new HashMap<>(); for(AppCatalog.Entry app:apps) byKey.put(app.key,app);
         for(String item:HomeOrder.decode(prefs.getString(key,""))) if(byKey.containsKey(item)) out.add(byKey.get(item)); return out;
     }
+    /** Home order holds app keys and folder tokens together; folders resolve their apps from prefs. */
+    private List<Object> homeItems() {
+        Map<String,AppCatalog.Entry> byKey=new HashMap<>(); for(AppCatalog.Entry app:apps) byKey.put(app.key,app);
+        List<Object> out=new ArrayList<>();
+        for(String token:HomeOrder.decode(prefs.getString("home",""))) {
+            if(HomeOrder.isFolder(token)) {
+                String id=HomeOrder.folderId(token); List<AppCatalog.Entry> inside=new ArrayList<>();
+                for(String key:Folders.keys(prefs,id)) if(byKey.containsKey(key)) inside.add(byKey.get(key));
+                if(!inside.isEmpty()) out.add(new HomeGridAdapter.Folder(id,Folders.name(prefs,id),inside));
+            } else if(byKey.containsKey(token)) out.add(byKey.get(token));
+        }
+        return out;
+    }
     private void refreshApps() {
-        homeAdapter.set(selected("home")); dockAdapter.set(selected("dock"));
+        homeAdapter.set(homeItems()); dockAdapter.set(selected("dock"));
         String query=search==null?"":search.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<AppCatalog.Entry> filtered=new ArrayList<>(); for(AppCatalog.Entry app:apps) if(app.label.toLowerCase(Locale.ROOT).contains(query)) filtered.add(app);
         drawerAdapter.set(filtered); if(heading!=null) heading.setText(drawer?"All apps · "+filtered.size():"Favourites");
@@ -121,10 +134,17 @@ public final class HomeActivity extends Activity {
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT); search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE); search.setVisibility(drawer?View.VISIBLE:View.GONE); body.addView(search,new LinearLayout.LayoutParams(-1,Ui.dp(this,50)));
         search.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s,int start,int count,int after) {} public void onTextChanged(CharSequence s,int start,int before,int count) { refreshApps(); } public void afterTextChanged(Editable e) {} });
         libraryButton=Ui.text(this,theme,"App Library",14); libraryButton.setTextColor(theme.focusInk()); libraryButton.setGravity(Gravity.END); libraryButton.setPadding(0,Ui.dp(this,8),Ui.dp(this,4),Ui.dp(this,8)); libraryButton.setVisibility(View.GONE); libraryButton.setOnClickListener(v->showLibrary(!library)); body.addView(libraryButton);
-        homeAdapter=new AppCatalog.Adapter(this,theme,catalog,true); drawerAdapter=new AppCatalog.Adapter(this,theme,catalog); dockAdapter=new AppCatalog.Adapter(this,theme,catalog,false,false);
+        homeAdapter=new HomeGridAdapter(this,theme,catalog); drawerAdapter=new AppCatalog.Adapter(this,theme,catalog); dockAdapter=new AppCatalog.Adapter(this,theme,catalog,false,false);
         grid=new GridView(this); grid.setNumColumns(Math.max(3,Math.min(6,prefs.getInt(MobileTheme.key(theme.id,"columns"),4)))); grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH); grid.setVerticalSpacing(Ui.dp(this,6)); grid.setVerticalScrollBarEnabled(false); grid.setClipToPadding(false); grid.setBackground(drawer?theme.panel(getResources().getDisplayMetrics().density,true):null); grid.setAdapter(drawer?drawerAdapter:homeAdapter);
-        grid.setOnItemClickListener((p,v,pos,id)->launch(((AppCatalog.Adapter)grid.getAdapter()).getItem(pos)));
-        grid.setOnItemLongClickListener((p,v,pos,id)-> { appMenu(((AppCatalog.Adapter)grid.getAdapter()).getItem(pos),drawer?null:"home"); return true; });
+        grid.setOnItemClickListener((p,v,pos,id)-> {
+            Object item=((BaseAdapter)grid.getAdapter()).getItem(pos);
+            if(item instanceof HomeGridAdapter.Folder) folderSheet((HomeGridAdapter.Folder)item); else launch((AppCatalog.Entry)item);
+        });
+        grid.setOnItemLongClickListener((p,v,pos,id)-> {
+            Object item=((BaseAdapter)grid.getAdapter()).getItem(pos);
+            if(item instanceof HomeGridAdapter.Folder) folderMenu((HomeGridAdapter.Folder)item); else appMenu((AppCatalog.Entry)item,drawer?null:"home");
+            return true;
+        });
         body.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         dock=new GridView(this); dock.setNumColumns(4); dock.setAdapter(dockAdapter); dock.setBackgroundColor(Color.TRANSPARENT); dock.setVerticalScrollBarEnabled(false);
         dock.setOnItemClickListener((p,v,pos,id)->launch(dockAdapter.getItem(pos))); dock.setOnItemLongClickListener((p,v,pos,id)-> { appMenu(dockAdapter.getItem(pos),"dock"); return true; });
@@ -232,6 +252,8 @@ public final class HomeActivity extends Activity {
         LinearLayout options=Ui.column(this); final Dialog[] sheet={null};
         java.util.function.BiConsumer<String,Runnable> add=(label,action)->options.addView(Ui.button(this,theme,label,()-> { if(sheet[0]!=null) sheet[0].dismiss(); action.run(); }));
         add.accept("Add to Home",()->pin("home",app)); add.accept("Pin to dock (4 apps)",()->pin("dock",app));
+        if(("home".equals(from)||from==null) && Folders.folderContaining(prefs,app.key)==null)
+            add.accept(from==null?"Add to folder…":"Move to folder…",()->folderPicker(app));
         if(from!=null) {
             add.accept("Move earlier",()->move(from,app,-1)); add.accept("Move later",()->move(from,app,1));
             add.accept("Remove from "+from,()-> { List<String> order=HomeOrder.decode(prefs.getString(from,"")); order.remove(app.key); prefs.edit().putString(from,HomeOrder.encode(order)).apply(); refreshApps(); });
@@ -239,12 +261,72 @@ public final class HomeActivity extends Activity {
         add.accept("App information",()->open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+app.info.activityInfo.packageName))));
         sheet[0]=Ui.sheet(this,theme,app.label,options);
     }
+    private void folderPicker(AppCatalog.Entry app) {
+        LinearLayout options=Ui.column(this); final Dialog[] sheet={null};
+        Runnable close=()-> { if(sheet[0]!=null) sheet[0].dismiss(); };
+        options.addView(Ui.button(this,theme,"New folder",()-> { close.run(); Folders.create(prefs,app.key); refreshApps(); }));
+        for(String id:Folders.ids(prefs)) {
+            String folderId=id;
+            options.addView(Ui.button(this,theme,"Add to "+Folders.name(prefs,id),()-> { close.run(); Folders.addApp(prefs,folderId,app.key); refreshApps(); }));
+        }
+        if(Folders.ids(prefs).isEmpty()) options.addView(Ui.text(this,theme,"A folder keeps apps grouped on Home. Long-press it to rename or delete it.",13));
+        sheet[0]=Ui.sheet(this,theme,"Folder for "+app.label,options);
+    }
+    /** One folder open on Home: its apps open with a tap and can be reordered or taken back out. */
+    private void folderSheet(HomeGridAdapter.Folder folder) {
+        LinearLayout body=Ui.column(this); final Dialog[] sheet={null};
+        for(AppCatalog.Entry app:folder.apps) {
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2); params.bottomMargin=Ui.dp(this,6);
+            body.addView(folderRow(folder,app,()-> { if(sheet[0]!=null) sheet[0].dismiss(); }),params);
+        }
+        body.addView(Ui.button(this,theme,"Rename folder",()-> { if(sheet[0]!=null) sheet[0].dismiss(); renameFolder(folder); }));
+        body.addView(Ui.button(this,theme,"Delete folder (apps stay on Home)",()-> { if(sheet[0]!=null) sheet[0].dismiss(); Folders.dissolve(prefs,folder.id); refreshApps(); }));
+        sheet[0]=Ui.sheet(this,theme,folder.name,body);
+    }
+    private View folderRow(HomeGridAdapter.Folder folder,AppCatalog.Entry app,Runnable close) {
+        LinearLayout row=Ui.row(this); row.setPadding(Ui.dp(this,10),Ui.dp(this,8),Ui.dp(this,10),Ui.dp(this,8)); row.setBackground(theme.panel(getResources().getDisplayMetrics().density,false));
+        ImageView icon=new ImageView(this); icon.setScaleType(ImageView.ScaleType.FIT_CENTER); row.addView(icon,new LinearLayout.LayoutParams(Ui.dp(this,40),Ui.dp(this,40))); catalog.icon(app,icon);
+        TextView label=Ui.text(this,theme,app.label,16); LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1); params.leftMargin=Ui.dp(this,12); row.addView(label,params);
+        row.setContentDescription(app.label);
+        row.setOnClickListener(v-> { close.run(); launch(app); });
+        row.setOnLongClickListener(v-> { close.run(); folderAppMenu(folder,app); return true; });
+        return row;
+    }
+    private void folderAppMenu(HomeGridAdapter.Folder folder,AppCatalog.Entry app) {
+        LinearLayout options=Ui.column(this); final Dialog[] sheet={null};
+        java.util.function.BiConsumer<String,Runnable> add=(label,action)->options.addView(Ui.button(this,theme,label,()-> { if(sheet[0]!=null) sheet[0].dismiss(); action.run(); }));
+        add.accept("Open",()->launch(app));
+        add.accept("Move earlier",()-> { Folders.move(prefs,folder.id,app.key,-1); refreshApps(); });
+        add.accept("Move later",()-> { Folders.move(prefs,folder.id,app.key,1); refreshApps(); });
+        add.accept("Move out of folder",()-> { Folders.removeApp(prefs,folder.id,app.key); refreshApps(); });
+        add.accept("App information",()->open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+app.info.activityInfo.packageName))));
+        sheet[0]=Ui.sheet(this,theme,app.label,options);
+    }
+    private void folderMenu(HomeGridAdapter.Folder folder) {
+        LinearLayout options=Ui.column(this); final Dialog[] sheet={null};
+        java.util.function.BiConsumer<String,Runnable> add=(label,action)->options.addView(Ui.button(this,theme,label,()-> { if(sheet[0]!=null) sheet[0].dismiss(); action.run(); }));
+        add.accept("Open folder",()->folderSheet(folder));
+        add.accept("Move earlier",()->move("home",HomeOrder.folderToken(folder.id),-1));
+        add.accept("Move later",()->move("home",HomeOrder.folderToken(folder.id),1));
+        add.accept("Rename folder",()->renameFolder(folder));
+        add.accept("Delete folder (apps stay on Home)",()-> { Folders.dissolve(prefs,folder.id); refreshApps(); });
+        sheet[0]=Ui.sheet(this,theme,folder.name,options);
+    }
+    private void renameFolder(HomeGridAdapter.Folder folder) {
+        EditText field=new EditText(this); field.setSingleLine(true); field.setText(folder.name); field.setSelectAllOnFocus(true); field.setTextColor(theme.ink);
+        new AlertDialog.Builder(this).setTitle("Folder name").setView(field)
+                .setPositiveButton("Save",(dialog,which)-> { Folders.rename(prefs,folder.id,field.getText().toString()); refreshApps(); })
+                .setNegativeButton(android.R.string.cancel,null).show();
+    }
     private void pin(String where,AppCatalog.Entry app) {
+        if("home".equals(where) && Folders.folderContaining(prefs,app.key)!=null) { Ui.toast(this,app.label+" is in a folder on Home"); return; }
         List<String> order=HomeOrder.decode(prefs.getString(where,""));
         if(!order.contains(app.key)) { if("dock".equals(where)&&order.size()>=4) { Ui.toast(this,"Remove a dock app first"); return; } order.add(app.key); }
         prefs.edit().putString(where,HomeOrder.encode(order)).apply(); refreshApps();
     }
-    private void move(String where,AppCatalog.Entry app,int delta) { prefs.edit().putString(where,HomeOrder.encode(HomeOrder.move(HomeOrder.decode(prefs.getString(where,"")),app.key,delta))).apply(); refreshApps(); }
+    private void move(String where,AppCatalog.Entry app,int delta) { move(where,app.key,delta); }
+    /** Also moves a folder token, so a folder can change its Home position like an app. */
+    private void move(String where,String key,int delta) { prefs.edit().putString(where,HomeOrder.encode(HomeOrder.move(HomeOrder.decode(prefs.getString(where,"")),key,delta))).apply(); refreshApps(); }
     private void panel() { startActivity(new Intent(this,NotificationPanelActivity.class)); }
     private void open(Intent i) { try { startActivity(i); } catch(RuntimeException unavailable) { Ui.toast(this,"This screen is unavailable on this phone"); } }
     private void settings() {

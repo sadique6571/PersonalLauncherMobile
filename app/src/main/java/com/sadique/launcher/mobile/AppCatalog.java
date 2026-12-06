@@ -66,17 +66,21 @@ final class AppCatalog implements AutoCloseable {
         public Entry getItem(int position) { return entries.get(position); }
         public long getItemId(int position) { return position; }
         public View getView(int position,View recycled,ViewGroup parent) {
-            LinearLayout tile;
-            if(recycled instanceof LinearLayout) tile=(LinearLayout)recycled;
-            else {
-                tile=Ui.column(context); tile.setGravity(Gravity.CENTER); tile.setPadding(Ui.dp(context,4),Ui.dp(context,10),Ui.dp(context,4),Ui.dp(context,6));
-                ImageView icon=new ImageView(context); icon.setScaleType(ImageView.ScaleType.FIT_CENTER); icon.setClipToOutline(true); android.graphics.drawable.GradientDrawable plate=new android.graphics.drawable.GradientDrawable(); plate.setColor(0x14ffffff); plate.setCornerRadius(Ui.dp(context,theme.iconRadius())); icon.setBackground(plate);
-                icon.setPadding(Ui.dp(context,2),Ui.dp(context,2),Ui.dp(context,2),Ui.dp(context,2)); tile.addView(icon,new LinearLayout.LayoutParams(Ui.dp(context,58),Ui.dp(context,58)));
-                TextView label=Ui.text(context,theme,"",12); if(wallpaperLabels) { label.setTextColor(android.graphics.Color.WHITE); label.setShadowLayer(Ui.dp(context,3),0,Ui.dp(context,1),android.graphics.Color.BLACK); } label.setGravity(Gravity.CENTER); label.setMaxLines(2); label.setEllipsize(android.text.TextUtils.TruncateAt.END); label.setMinHeight(Ui.dp(context,36));
-                label.setVisibility(labels?View.VISIBLE:View.GONE); tile.addView(label,new LinearLayout.LayoutParams(-1,Ui.dp(context,36)));
-            }
-            Entry app=getItem(position); ((TextView)tile.getChildAt(1)).setText(app.label); tile.setContentDescription(app.label);
-            catalog.icon(app,(ImageView)tile.getChildAt(0)); return tile;
+            LinearLayout tile=recycled instanceof LinearLayout?(LinearLayout)recycled:newTile(context,theme,wallpaperLabels,labels);
+            bindTile(catalog,tile,getItem(position)); return tile;
+        }
+        /** Shared app tile (icon plate + label) so Home can mix apps and folders in one grid. */
+        static LinearLayout newTile(Context context,MobileTheme theme,boolean wallpaperLabels,boolean labels) {
+            LinearLayout tile=Ui.column(context); tile.setGravity(Gravity.CENTER); tile.setPadding(Ui.dp(context,4),Ui.dp(context,10),Ui.dp(context,4),Ui.dp(context,6));
+            ImageView icon=new ImageView(context); icon.setScaleType(ImageView.ScaleType.FIT_CENTER); icon.setClipToOutline(true); android.graphics.drawable.GradientDrawable plate=new android.graphics.drawable.GradientDrawable(); plate.setColor(0x14ffffff); plate.setCornerRadius(Ui.dp(context,theme.iconRadius())); icon.setBackground(plate);
+            icon.setPadding(Ui.dp(context,2),Ui.dp(context,2),Ui.dp(context,2),Ui.dp(context,2)); tile.addView(icon,new LinearLayout.LayoutParams(Ui.dp(context,58),Ui.dp(context,58)));
+            TextView label=Ui.text(context,theme,"",12); if(wallpaperLabels) { label.setTextColor(android.graphics.Color.WHITE); label.setShadowLayer(Ui.dp(context,3),0,Ui.dp(context,1),android.graphics.Color.BLACK); } label.setGravity(Gravity.CENTER); label.setMaxLines(2); label.setEllipsize(android.text.TextUtils.TruncateAt.END); label.setMinHeight(Ui.dp(context,36));
+            label.setVisibility(labels?View.VISIBLE:View.GONE); tile.addView(label,new LinearLayout.LayoutParams(-1,Ui.dp(context,36)));
+            return tile;
+        }
+        static void bindTile(AppCatalog catalog,LinearLayout tile,Entry app) {
+            ((TextView)tile.getChildAt(1)).setText(app.label); tile.setContentDescription(app.label);
+            catalog.icon(app,(ImageView)tile.getChildAt(0));
         }
     }
 }
