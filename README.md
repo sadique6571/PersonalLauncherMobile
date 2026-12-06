@@ -6,6 +6,7 @@ Independent Android phone launcher with the Personal Launcher theme family. The 
 
 - Portrait Home and searchable all-apps grid, using recycled views and background app/icon loading.
 - Saved Home favourites, four-app dock, add/remove and move-earlier/later controls. Long-press an app to edit it.
+- Home app folders: long-press a Home app → **Move to folder…** → **New folder** (or an existing folder). The folder shows a 2×2 preview of its apps as one tile; tap it to open a sheet with its apps (tap opens, long-press moves/reorders/removes), plus rename, delete (apps return to Home) and folder reordering. Folders keep the current theme's icon corner, plate and label styling.
 - TV Glass, Classic, Dune Loom, Pearl Current, Cobalt Rail, Sage Fold, Pine Mist, Amber Night and iPhone Glass.
 - Per-theme intensity, transparency, font, accent, columns and icon corners; theme reset affects only that appearance.
 - Local photo wallpaper via Android's document picker, decoded off the UI thread with a 2048px bound. Shared wallpaper and app ordering survive theme changes.
@@ -45,7 +46,7 @@ Intended first test device reports Android 16, OriginOS 6, 1080×2400, gesture n
 
 ## Remaining mobile work
 
-This is the first installable foundation, not feature parity with the TV launcher or OriginOS. The built-in Home widget (clock/date/weather), the home-screen widget pack (10 widgets) and the label-initial App Library are done; folders, drag-and-drop, additional Home pages, Daily Bing, production key configuration and in-app GitHub auto-updates remain to be implemented. Hosting other apps' widgets (AppWidgetHost) is future work — the Home widget is built-in only. Phone-specific shapes and glass rendering will be refined after on-device feedback; several themes currently share the same card geometry. Global replacement of Android system UI is not promised.
+This is the first installable foundation, not feature parity with the TV launcher or OriginOS. The built-in Home widget (clock/date/weather), the home-screen widget pack (10 widgets) and the label-initial App Library and Home app folders are done; drag-and-drop, additional Home pages, Daily Bing, production key configuration and in-app GitHub auto-updates remain to be implemented. Hosting other apps' widgets (AppWidgetHost) is future work — the Home widget is built-in only. Phone-specific shapes and glass rendering will be refined after on-device feedback; several themes currently share the same card geometry. Global replacement of Android system UI is not promised.
 
 ## Panel return-path regression
 

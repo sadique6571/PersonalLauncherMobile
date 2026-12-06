@@ -4,7 +4,12 @@ import java.util.*;
 
 /** Component-based ordering keeps separate launch activities from the same app distinct. */
 final class HomeOrder {
+    private static final String FOLDER="folder:";
     private HomeOrder() { }
+    /** Home keeps app folders as one token, so a folder moves and stays unique like an app tile. */
+    static boolean isFolder(String value) { return value.startsWith(FOLDER); }
+    static String folderId(String value) { return value.substring(FOLDER.length()); }
+    static String folderToken(String id) { return FOLDER+id; }
     static List<String> decode(String value) {
         LinkedHashSet<String> unique=new LinkedHashSet<>();
         for(String key:value.split("\\n")) if(!key.isEmpty()) unique.add(key);
