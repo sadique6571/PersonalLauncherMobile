@@ -110,9 +110,11 @@ final class HarmonyWeatherArt {
     }
 
     private static Bitmap drawScene(int kind, boolean day, int code) {
-        Bitmap result = Bitmap.createBitmap(640, 440, Bitmap.Config.ARGB_8888);
+        // Keep both images sent through RemoteViews comfortably below Binder's
+        // transaction limit. A 640x440 ARGB bitmap alone is over 1 MiB and can
+        // make Vivo Home report "Couldn't add widget" when the user taps Add.
+        Bitmap result = Bitmap.createBitmap(320, 220, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
-        canvas.scale(2f, 2f);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         int top = kind == 0 ? 0xff152131 : !day ? 0xff071529 : kind >= CLOUD ? 0xff294657 : 0xff206491;
         int bottom = kind == 0 ? 0xff07111f : !day ? 0xff14283a : kind >= CLOUD ? 0xff50646b : 0xff8eafb7;
@@ -152,8 +154,9 @@ final class HarmonyWeatherArt {
     }
 
     private static Bitmap drawOrb(int kind, boolean day, int code) {
-        Bitmap result = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888);
+        Bitmap result = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
+        canvas.scale(.6f, .6f);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         if (kind == CLEAR || kind == PARTLY) {
             Bitmap disc = day ? sun : moon;
