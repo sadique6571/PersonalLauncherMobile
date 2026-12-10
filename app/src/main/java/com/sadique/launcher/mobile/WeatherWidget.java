@@ -82,8 +82,7 @@ public class WeatherWidget extends AppWidgetProvider {
             views.setTextViewText(R.id.widget_condition,
                     condition != null ? condition : WidgetKit.WEATHER_UNAVAILABLE);
             views.setTextViewText(R.id.widget_highlow, WidgetKit.highLowShortLine(json));
-            views.setImageViewResource(R.id.widget_condition_icon, json == null
-                    ? R.drawable.ic_weather_cloudy : Weather.conditionIcon(Weather.code(json)));
+            WidgetKit.fillHarmonyWeatherArt(context, views, json);
         }
         manager.updateAppWidget(id, views);
     }

@@ -266,7 +266,7 @@ final class Weather {
     /** Full detail feed: current details + hourly (3 fields) + daily (7 fields), 7 days. */
     static String detailUrl(double latitude,double longitude) {
         return "https://api.open-meteo.com/v1/forecast?latitude="+latitude+"&longitude="+longitude
-                +"&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,pressure_msl,cloud_cover"
+                +"&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m,pressure_msl,cloud_cover"
                 +"&hourly=temperature_2m,weather_code,precipitation_probability"
                 +"&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,uv_index_max"
                 +"&forecast_days=7&timezone=Asia%2FKarachi";
@@ -460,6 +460,18 @@ final class Weather {
             if(h<0 || h>23 || m<0 || m>59) return -1;
             return h*60+m;
         } catch(NumberFormatException bad) { return -1; }
+    }
+
+    /** Current local daylight flag; old cached responses fall back to their sunrise/sunset times. */
+    static boolean isDay(String json) {
+        String current=currentSection(json);
+        int flag=current==null?Integer.MIN_VALUE:numberAfterInt(current,"\"is_day\":");
+        if(flag!=Integer.MIN_VALUE) return flag==1;
+        int now=minutesOfDay(currentTime(json));
+        int[] sun=sunMinutes(json);
+        if(now>=0 && sun!=null) return now>=sun[0] && now<sun[1];
+        int hour=java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return hour>=6 && hour<18;
     }
 
     /** {today's sunrise, today's sunset, tomorrow's sunrise} in minutes, or null. */
