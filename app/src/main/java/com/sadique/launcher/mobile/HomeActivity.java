@@ -411,32 +411,71 @@ public final class HomeActivity extends Activity {
     private void offerUpdate(MobileUpdater.UpdateInfo update) {
         if(updateDialogOpen||isFinishing()||isDestroyed()) return;
         updateDialogOpen=true;
-        new AlertDialog.Builder(this).setTitle("Personal Launcher update available")
-                .setMessage("Version "+update.versionName+" is ready. Download the signed update and continue with Android's install confirmation?")
-                .setPositiveButton("Update",(dialog,which)->{ updateDialogOpen=false; startUpdate(update); })
-                .setNegativeButton("Later",(dialog,which)->{ updateDialogOpen=false; prefs.edit().putLong("update_snooze_until",System.currentTimeMillis()+24*60*60*1000L).apply(); })
-                .setOnCancelListener(dialog->{ updateDialogOpen=false; })
-                .show();
+        themedUpdateDialog("Personal Launcher update",
+                "Version "+update.versionName+" is ready. Download the signed update, then confirm installation in Android.",
+                "Update",()->startUpdate(update),"Later",()->prefs.edit()
+                        .putLong("update_snooze_until",System.currentTimeMillis()+24*60*60*1000L).apply());
+    }
+
+    /** In-app update prompts use the selected launcher theme; Android's final installer screen remains system-owned. */
+    private Dialog themedUpdateDialog(String title,String message,String primary,Runnable onPrimary,
+                                      String secondary,Runnable onSecondary) {
+        Dialog dialog=new Dialog(this);
+        LinearLayout card=Ui.column(this); int pad=Ui.dp(this,20);
+        card.setPadding(pad,pad,pad,pad);
+        card.setBackground(theme.panel(getResources().getDisplayMetrics().density,true));
+        TextView heading=Ui.text(this,theme,title,21); heading.setTypeface(theme.font,Typeface.BOLD);
+        card.addView(heading);
+        TextView note=Ui.text(this,theme,message,14); note.setTextColor(theme.muted());
+        note.setPadding(0,Ui.dp(this,10),0,Ui.dp(this,16)); card.addView(note);
+        card.addView(Ui.button(this,theme,primary,()->{ dialog.dismiss(); onPrimary.run(); }));
+        if(secondary!=null) {
+            TextView gap=Ui.text(this,theme,"",4); card.addView(gap,new LinearLayout.LayoutParams(1,Ui.dp(this,8)));
+            card.addView(Ui.button(this,theme,secondary,()->{ dialog.dismiss(); if(onSecondary!=null) onSecondary.run(); }));
+        }
+        dialog.setContentView(card);
+        Window window=dialog.getWindow();
+        if(window!=null) { window.setBackgroundDrawableResource(android.R.color.transparent); window.setGravity(Gravity.CENTER); }
+        dialog.setOnDismissListener(ignored->updateDialogOpen=false);
+        dialog.show();
+        if(window!=null) window.setLayout(Math.min(Ui.dp(this,380),getResources().getDisplayMetrics().widthPixels-Ui.dp(this,40)),WindowManager.LayoutParams.WRAP_CONTENT);
+        return dialog;
+    }
+
+    private Dialog updateProgressDialog() {
+        Dialog dialog=new Dialog(this);
+        LinearLayout card=Ui.column(this); int pad=Ui.dp(this,22);
+        card.setPadding(pad,pad,pad,pad);
+        card.setBackground(theme.panel(getResources().getDisplayMetrics().density,true));
+        TextView heading=Ui.text(this,theme,"Preparing update",19); heading.setTypeface(theme.font,Typeface.BOLD); card.addView(heading);
+        TextView note=Ui.text(this,theme,"Downloading and verifying the signed APK…",14); note.setTextColor(theme.muted());
+        note.setPadding(0,Ui.dp(this,8),0,Ui.dp(this,14)); card.addView(note);
+        ProgressBar spinner=new ProgressBar(this); spinner.setIndeterminate(true);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(theme.focusInk()));
+        card.addView(spinner,new LinearLayout.LayoutParams(Ui.dp(this,36),Ui.dp(this,36)));
+        dialog.setContentView(card); dialog.setCancelable(false);
+        Window window=dialog.getWindow();
+        if(window!=null) { window.setBackgroundDrawableResource(android.R.color.transparent); window.setGravity(Gravity.CENTER); }
+        dialog.show();
+        if(window!=null) window.setLayout(Math.min(Ui.dp(this,380),getResources().getDisplayMetrics().widthPixels-Ui.dp(this,40)),WindowManager.LayoutParams.WRAP_CONTENT);
+        return dialog;
     }
 
     private void startUpdate(MobileUpdater.UpdateInfo update) {
         pendingUpdate=update;
         if(Build.VERSION.SDK_INT>=26 && !getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(this).setTitle("Allow launcher updates")
-                    .setMessage("Android needs one-time permission to let Personal Launcher Mobile request signed updates. You will still confirm each installation.")
-                    .setPositiveButton("Open Android setting",(dialog,which)->startActivityForResult(
-                            new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),48))
-                    .setNegativeButton("Cancel",(dialog,which)->pendingUpdate=null).show();
+            themedUpdateDialog("Allow launcher updates",
+                    "Android needs one-time permission to let Personal Launcher Mobile request signed updates. You will still confirm each installation.",
+                    "Open Android setting",()->startActivityForResult(
+                            new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),48),
+                    "Cancel",()->pendingUpdate=null);
             return;
         }
-        ProgressDialog progress=new ProgressDialog(this);
-        progress.setMessage("Downloading and verifying signed update…");
-        progress.setCancelable(false);
-        progress.show();
+        Dialog progress=updateProgressDialog();
         MobileUpdater.downloadAndInstall(this,update,message->{
             if(progress.isShowing()) progress.dismiss();
-            Ui.toast(this,message);
             if(message.startsWith("Android is opening")) pendingUpdate=null;
+            else if(!isFinishing()&&!isDestroyed()) themedUpdateDialog("Update not completed",message,"Close",()->{},null,null);
         });
     }
 

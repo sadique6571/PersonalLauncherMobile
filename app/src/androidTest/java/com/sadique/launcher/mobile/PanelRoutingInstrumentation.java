@@ -11,7 +11,7 @@ public final class PanelRoutingInstrumentation extends Instrumentation {
     @Override public void onCreate(Bundle arguments) { super.onCreate(arguments); start(); }
     private Bundle status(String test,int current) {
         Bundle b=new Bundle(); b.putString("class",getClass().getName()); b.putString("test",test);
-        b.putInt("numtests",5); b.putInt("current",current); b.putString("id","InstrumentationTestRunner"); return b;
+        b.putInt("numtests",6); b.putInt("current",current); b.putString("id","InstrumentationTestRunner"); return b;
     }
     @Override public void onStart() {
         automation=getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
@@ -78,7 +78,13 @@ public final class PanelRoutingInstrumentation extends Instrumentation {
             boolean blocked=false;
             try { SettingsImport.read(new java.io.ByteArrayInputStream("<!DOCTYPE map><map><int name=\"style\" value=\"0\"/></map>".getBytes(java.nio.charset.StandardCharsets.UTF_8))); } catch(Exception expected) { blocked=true; }
             if(!blocked) throw new AssertionError("Backup accepted a document declaration");
-            sendStatus(0,status(test,current)); outcome.putString("stream","OK (5 routing, swipe and backup tests)\n");
+            sendStatus(0,status(test,current));
+
+            test="weatherWidgetRemoteViewsInflate"; current=6; sendStatus(1,status(test,current));
+            android.content.Context target=getTargetContext();
+            new android.widget.RemoteViews(target.getPackageName(),R.layout.widget_weather_compact).apply(target,null);
+            new android.widget.RemoteViews(target.getPackageName(),R.layout.widget_weather).apply(target,null);
+            sendStatus(0,status(test,current)); outcome.putString("stream","OK (6 routing, widget and backup tests)\n");
         } catch(Throwable failure) {
             Bundle failed=status(test,current); failed.putString("stack",android.util.Log.getStackTraceString(failure)); sendStatus(-2,failed);
             outcome.putString("shortMsg",failure.toString()); resultCode=Activity.RESULT_CANCELED;
