@@ -20,7 +20,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 /** Checks GitHub Releases and hands verified signed APK updates to Android's package installer. */
@@ -28,7 +29,9 @@ final class MobileUpdater {
     private static final String RELEASE_API = "https://api.github.com/repos/sadique6571/PersonalLauncherMobile/releases/latest";
     private static final long AUTO_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000L;
     private static final int MAX_APK_BYTES = 64 * 1024 * 1024;
-    private static final AtomicBoolean checking = new AtomicBoolean();
+    private static final Object CHECK_LOCK = new Object();
+    private static final List<Consumer<CheckResult>> CHECK_CALLBACKS = new ArrayList<>();
+    private static boolean checking;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     static final class UpdateInfo {
@@ -52,17 +55,39 @@ final class MobileUpdater {
     static void check(Context context, boolean force, Consumer<CheckResult> callback) {
         Context app = context.getApplicationContext();
         long now = System.currentTimeMillis();
-        if (!force && now - app.getSharedPreferences("mobile_updater", Context.MODE_PRIVATE)
-                .getLong("last_check", 0) < AUTO_CHECK_INTERVAL_MS) return;
-        if (!checking.compareAndSet(false, true)) return;
-        app.getSharedPreferences("mobile_updater", Context.MODE_PRIVATE).edit().putLong("last_check", now).apply();
+        android.content.SharedPreferences state = app.getSharedPreferences("mobile_updater", Context.MODE_PRIVATE);
+        if (!force) {
+            long lastSuccess = state.getLong("last_success", 0);
+            long lastAttempt = state.getLong("last_attempt", 0);
+            long interval = lastSuccess > lastAttempt ? AUTO_CHECK_INTERVAL_MS : 30 * 60 * 1000L;
+            long previous = Math.max(lastSuccess, lastAttempt);
+            if (now - previous < interval) return;
+        }
+        synchronized (CHECK_LOCK) {
+            if (checking) {
+                if (callback != null) CHECK_CALLBACKS.add(callback);
+                return;
+            }
+            checking = true;
+            if (callback != null) CHECK_CALLBACKS.add(callback);
+        }
+        state.edit().putLong("last_attempt", now).apply();
         new Thread(() -> {
             CheckResult result;
             try { result = new CheckResult(findUpdate(app), null); }
             catch (Exception failure) { result = new CheckResult(null, "Could not check GitHub Releases. Check your internet connection."); }
-            checking.set(false);
+            if (result.error == null) app.getSharedPreferences("mobile_updater", Context.MODE_PRIVATE)
+                    .edit().putLong("last_success", System.currentTimeMillis()).apply();
             CheckResult done = result;
-            MAIN.post(() -> callback.accept(done));
+            MAIN.post(() -> {
+                List<Consumer<CheckResult>> callbacks;
+                synchronized (CHECK_LOCK) {
+                    checking = false;
+                    callbacks = new ArrayList<>(CHECK_CALLBACKS);
+                    CHECK_CALLBACKS.clear();
+                }
+                for (Consumer<CheckResult> listener : callbacks) listener.accept(done);
+            });
         }, "mobile-update-check").start();
     }
 
@@ -132,9 +157,16 @@ final class MobileUpdater {
             try {
                 File apk = new File(activity.getCacheDir(), "mobile-update-" + update.versionCode + ".apk");
                 download(update, apk);
+                android.content.pm.PackageInfo archive = activity.getPackageManager()
+                        .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+                if (archive == null || !activity.getPackageName().equals(archive.packageName)
+                        || archive.getLongVersionCode() != update.versionCode) {
+                    throw new SecurityException("Downloaded APK package or version did not match release metadata");
+                }
                 PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setSize(update.apkSize);
+                params.setAppPackageName(activity.getPackageName());
                 sessionId = installer.createSession(params);
                 try (PackageInstaller.Session session = installer.openSession(sessionId);
                      FileInputStream in = new FileInputStream(apk);
