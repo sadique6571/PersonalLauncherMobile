@@ -210,15 +210,19 @@ final class WidgetKit {
         views.setTextViewText(R.id.widget_temp, temp != null ? temp : "—");
         views.setTextViewText(R.id.widget_location, cachedLabel(context));
         views.setTextViewText(R.id.widget_condition, condition != null ? condition : WEATHER_UNAVAILABLE);
-        int code = json == null ? Integer.MIN_VALUE : Weather.code(json);
-        views.setImageViewResource(R.id.widget_condition_icon,
-                code == Integer.MIN_VALUE ? R.drawable.ic_weather_cloudy : Weather.conditionIcon(code));
+        fillHarmonyWeatherArt(context, views, json);
         views.setTextViewText(R.id.widget_highlow, highLowLine(json));
         views.setTextViewText(R.id.widget_feels, feelsLine(json));
         views.setTextViewText(R.id.widget_humidity, humidityLine(json));
         views.setTextViewText(R.id.widget_wind, windLine(json));
         views.setTextViewText(R.id.widget_rain, rainLine(json));
         fillSun(context, views, json);
+    }
+
+    /** Full-bleed sky photograph and sun/moon orb shared with the TV Harmony weather card. */
+    static void fillHarmonyWeatherArt(Context context, RemoteViews views, String json) {
+        views.setImageViewBitmap(R.id.widget_scene, HarmonyWeatherArt.scene(context, json));
+        views.setImageViewBitmap(R.id.widget_orb, HarmonyWeatherArt.orb(context, json));
     }
 
     /** Result of a weather fetch: the one-line summary, today's high/low, and the raw JSON. */

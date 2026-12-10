@@ -126,6 +126,18 @@ jobs:
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/PersonalLauncherMobile.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/PersonalLauncherMobile.apk"
+      - name: Prepare updater metadata
+        if: steps.signing.outputs.ready == 'true'
+        run: |
+          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' app/build.gradle | head -n 1)"
+          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName[[:space:]]+'([^']+)'.*/\1/p" app/build.gradle | head -n 1)"
+          APK_SHA256="$(sha256sum "$RUNNER_TEMP/PersonalLauncherMobile.apk" | awk '{print $1}')"
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME" && test -n "$APK_SHA256"
+          jq -n --arg packageName "com.sadique.launcher.mobile" --arg versionName "$VERSION_NAME" \
+            --arg tagName "mobile-build-${GITHUB_RUN_NUMBER}" --arg apkSha256 "$APK_SHA256" \
+            --argjson versionCode "$VERSION_CODE" \
+            '{packageName:$packageName,versionName:$versionName,versionCode:$versionCode,tagName:$tagName,apkSha256:$apkSha256}' \
+            > "$RUNNER_TEMP/release-info.json"
       - name: Remove private signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/mobile-release.p12"
@@ -134,4 +146,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "mobile-build-${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/PersonalLauncherMobile.apk" --target "$GITHUB_SHA" --title "Personal Launcher Mobile 7.0 - build ${GITHUB_RUN_NUMBER}" --notes "Signed mobile release. Requires the same release certificate for future updates. OriginOS device retesting is still required."
+          gh release create "mobile-build-${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/PersonalLauncherMobile.apk" "$RUNNER_TEMP/release-info.json" --target "$GITHUB_SHA" --title "Personal Launcher Mobile 7.0 - build ${GITHUB_RUN_NUMBER}" --notes "Signed mobile release. The app checks this metadata for version updates. Requires the same release certificate for future updates. OriginOS device retesting is still required."

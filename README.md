@@ -30,7 +30,7 @@ No root or ADB helper is required. Core Home, tile and notifications do not requ
 
 ## Build in Android Studio
 
-Open this repository's root directory. Use JDK 17, SDK platform 36 and Gradle 8.13 (AGP 8.13.2). Minimum Android version is 9 / API 28; target SDK is 36. Package: `com.sadique.launcher.mobile`, separate from the TV package. Display version stays **7.0**; internal versionCode is **12** for this independent app.
+Open this repository's root directory. Use JDK 17, SDK platform 36 and Gradle 8.13 (AGP 8.13.2). Minimum Android version is 9 / API 28; target SDK is 36. Package: `com.sadique.launcher.mobile`, separate from the TV package. Display version stays **7.0**; internal versionCode is **13** for this independent app.
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
@@ -38,7 +38,7 @@ Open this repository's root directory. Use JDK 17, SDK platform 36 and Gradle 8.
 
 Windows: use `gradlew.bat` with the same tasks. GitHub Actions uploads **PersonalLauncherMobile-dev-N** under the workflow's Artifacts section. The ZIP contains `app-debug.apk`, unit-test results and lint report. The repository is public, so artifacts can be downloaded from the workflow run page.
 
-Development APKs use the runner's debug key and may have a different certificate on later builds. They are for first testing, not a production auto-update channel. The `Mobile launcher checks` workflow runs tests, lint, APK builds and Android 16 panel-routing checks; successful main builds publish a signed APK in GitHub Releases using the repository's protected signing secrets. Release assembly is checked but an unsigned APK is not offered as installable. No signing key is committed or generated into the source tree.
+Development APKs use the runner's debug key and may have a different certificate on later builds. They are for first testing, not a production auto-update channel. The `Mobile launcher checks` workflow runs tests, lint, APK builds and Android 16 panel-routing checks; successful main builds publish a signed APK and its version/checksum metadata in GitHub Releases using the repository's protected signing secrets. The app checks GitHub Releases about every 12 hours while it is opened, and Settings also has a manual update check. It downloads only a newer matching package, verifies the APK SHA-256, and hands it to Android's package installer. Android requires the user to confirm each installation; the app cannot update silently. Updates require the same signing certificate. No signing key is committed or generated into the source tree.
 
 ## Device validation still required
 
@@ -46,7 +46,7 @@ Intended first test device reports Android 16, OriginOS 6, 1080×2400, gesture n
 
 ## Remaining mobile work
 
-This is the first installable foundation, not feature parity with the TV launcher or OriginOS. The built-in Home widget (clock/date/weather), the home-screen widget pack (10 widgets) and the label-initial App Library and Home app folders are done; drag-and-drop, additional Home pages, Daily Bing, production key configuration and in-app GitHub auto-updates remain to be implemented. Hosting other apps' widgets (AppWidgetHost) is future work — the Home widget is built-in only. Phone-specific shapes and glass rendering will be refined after on-device feedback; several themes currently share the same card geometry. Global replacement of Android system UI is not promised.
+This is the installable foundation, not feature parity with the TV launcher or OriginOS. The built-in Home widget (clock/date/weather), ten home-screen widgets, GitHub release update checks and the label-initial App Library and Home app folders are implemented; drag-and-drop, additional Home pages and Daily Bing remain future work. Hosting other apps' widgets (AppWidgetHost) is future work — the Home widget is built-in only. Phone-specific shapes and glass rendering will be refined after on-device feedback; several themes currently share the same card geometry. Global replacement of Android system UI is not promised.
 
 ## Panel return-path regression
 
@@ -75,7 +75,7 @@ What this build adds, and what it deliberately does not:
 
 Ten real Android home-screen widgets (one shared helper, `WidgetKit`, with one provider, layout and appwidget-provider XML per widget), so they can be placed on the phone's **default launcher** — Vivo Home / OriginOS — without setting this app as the default Home:
 
-- **Add them:** on the default Home screen, long-press an empty area → Widgets → Personal Launcher Mobile → **Personal Weather** → drag it onto the Home screen. The weather card resizes: compact size shows place, temperature, condition and high/low; widening it reveals feels-like, humidity, wind, rain chance and sunrise/sunset in a TV-style blue panel. Other clock/weather widgets are listed below. Every widget can be resized (minimum 110dp).
+- **Add them:** on the default Home screen, long-press an empty area → Widgets → Personal Launcher Mobile → **Personal Weather** → drag it onto the Home screen. The Harmony-style weather card uses a photo sky and a sun or moon orb with weather condition overlays. Compact size shows place, temperature, condition and high/low; widening it reveals feels-like, humidity, wind, rain chance and sunrise/sunset. Other clock/weather widgets are listed below. Every widget can be resized (minimum 110dp).
 - **The 10 widgets:**
   1. **Analog Clock** — small 2x2, light face, glass card.
   2. **Analog Clock Dark** — small 2x2, dark navy face with white hands.
@@ -91,7 +91,9 @@ Ten real Android home-screen widgets (one shared helper, `WidgetKit`, with one p
 - **Weather (detailed, not just a temperature line):** Open-Meteo by default (free, no key), current coarse location once per refresh, Okara (30.81, 73.45) as the labelled fallback ("Okara · fallback"). When the user pastes his own Google Weather API key in Launcher settings ("Google Weather API key", stored on the phone only), the same widgets and screens use Google instead (current + hourly + daily, 3 calls a refresh, mapped into the same data shape); the field empty — or any Google failure — keeps Open-Meteo. Offline it shows the last cached reading; with no reading at all it says "Weather unavailable" — the line is never blank or hidden. What each weather widget shows depends on its size: the Weather widget and the Big Clock + Weather widget show the current temperature, condition, high/low, feels-like, humidity, wind speed + compass direction, rain chance and the sun line; the Big widget also shows pressure and cloud cover. The Analog Clock + Weather and Digital Clock + Weather widgets show the temperature, condition, high/low, feels-like, wind and the sun line in compact 2-column rows. The Clock + Weather widget shows the big temperature, condition, high/low and the sun line on its blue panel. A missing value shows "—", never a blank.
 - **Sunrise/sunset line:** every weather widget has a sun line with its own sunrise/sunset icon. Before sunrise it shows today's sunrise ("Sunrise 6:23 AM"); during the day it shows today's sunset ("Sunset 5:20 PM"); after sunset it shows tomorrow's sunrise ("Sunrise tomorrow · 6:23 AM"). Times are 12-hour AM/PM. With no sun data the line says "Sunrise/Sunset —".
 - **Location permission:** a widget cannot ask for a runtime permission itself. Tap a weather widget once to open the Weather screen (or a clock widget to open the app), allow location when Android asks (coarse only, asked once), and the widgets show the current location's weather. Deny it and they use the Okara fallback. No fine location, no continuous or background tracking, no stored coordinates. The app refreshes the widgets when it resumes, so granting permission updates them right away.
-- **Updates:** Android refreshes date and weather about every 30 minutes. Clock hands move inside the widget host between refreshes.
+- **Updates:** Android refreshes weather widgets about every 30 minutes; the Harmony sky, sun/moon and condition artwork is rendered again with each weather reading. Android's remote home-screen widget system does not support the continuous rain/snow animations used by the active TV launcher scene. Clock hands move inside the widget host between refreshes.
+
+Weather artwork credits: Moon — NASA SVS (LRO/LOLA/LROC); Sun — NASA/SDO HMI; clouds, fog and storm scenes — NOAA/NWS JetStream.
 
 ## Home analog clock (smooth sweep)
 

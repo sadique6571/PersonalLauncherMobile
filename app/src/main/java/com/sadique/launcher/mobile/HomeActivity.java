@@ -38,6 +38,8 @@ public final class HomeActivity extends Activity {
     private Wallpaper wallpaper;
     private String photoUri="";
     private int photoRequest;
+    private MobileUpdater.UpdateInfo pendingUpdate;
+    private boolean updateDialogOpen;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService images=Executors.newSingleThreadExecutor();
     private final Runnable iconRefresh=()-> { if(homeAdapter!=null) { homeAdapter.notifyDataSetChanged(); drawerAdapter.notifyDataSetChanged(); dockAdapter.notifyDataSetChanged(); } };
@@ -55,7 +57,7 @@ public final class HomeActivity extends Activity {
         build(); scan();
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); showDrawer(false); }
-    @Override protected void onResume() { super.onResume(); resumed=true; main.removeCallbacks(tick); tick.run(); main.removeCallbacks(sweep); sweep.run(); if(v17Clock!=null)v17Clock.active(true); if(!photoUri.equals(prefs.getString("wallpaper",""))) loadPhoto(); WidgetKit.refreshAll(this); }
+    @Override protected void onResume() { super.onResume(); resumed=true; main.removeCallbacks(tick); tick.run(); main.removeCallbacks(sweep); sweep.run(); if(v17Clock!=null)v17Clock.active(true); if(!photoUri.equals(prefs.getString("wallpaper",""))) loadPhoto(); WidgetKit.refreshAll(this); checkForUpdates(false); }
     @Override protected void onPause() { resumed=false; main.removeCallbacks(tick); main.removeCallbacks(sweep); if(v17Clock!=null)v17Clock.active(false); if (phoneWeatherLocation != null) phoneWeatherLocation.cancel(); super.onPause(); }
     @Override protected void onDestroy() { if(v17Clock!=null){v17Clock.close();v17Clock=null;} unregisterReceiver(packages); main.removeCallbacksAndMessages(null); catalog.close(); images.shutdownNow(); super.onDestroy(); }
     // Only Android 9–12 use this fallback. Android 13+ uses the registered platform dispatcher above.
@@ -343,6 +345,8 @@ public final class HomeActivity extends Activity {
         }));
         TextView edgeInfo=Ui.text(this,theme,"Optional: enable Personal Panel edge swipe in Accessibility. Pull down from the visible handle just below the top-right status bar. Android’s own top-edge shade remains available. Screen text is not read.",13); edgeInfo.setPadding(0,Ui.dp(this,10),0,Ui.dp(this,14)); options.addView(edgeInfo);
         options.addView(Ui.button(this,theme,"Notification access",()->open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+        options.addView(Ui.button(this,theme,"Check for updates",()-> { sheet[0].dismiss(); checkForUpdates(true); }));
+        TextView updateInfo=Ui.text(this,theme,"The launcher checks GitHub Releases about twice a day. Android always asks before installing updates; they cannot be installed silently.",13); updateInfo.setPadding(0,Ui.dp(this,8),0,Ui.dp(this,12)); options.addView(updateInfo);
         TextView note=Ui.text(this,theme,"Notification access reads notifications for your panel. Content stays in memory on this phone; no server or analytics. Android still owns its permission screens and system shade.",14); note.setPadding(0,Ui.dp(this,10),0,Ui.dp(this,10)); options.addView(note);
         options.addView(Ui.button(this, theme, getString(R.string.weather_widget_add), () -> {
             sheet[0].dismiss();
@@ -393,8 +397,56 @@ public final class HomeActivity extends Activity {
         if(Build.VERSION.SDK_INT>=29) { RoleManager roles=getSystemService(RoleManager.class); if(roles!=null && roles.isRoleAvailable(RoleManager.ROLE_HOME)) { if(roles.isRoleHeld(RoleManager.ROLE_HOME)) Ui.toast(this,"Already your default Home"); else startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME),43); return; } }
         open(new Intent(Settings.ACTION_HOME_SETTINGS));
     }
+
+    private void checkForUpdates(boolean manual) {
+        MobileUpdater.check(this,manual,result->{
+            if(isFinishing()||isDestroyed()) return;
+            if(result.error!=null) { if(manual) Ui.toast(this,result.error); return; }
+            if(result.update==null) { if(manual) Ui.toast(this,"Personal Launcher Mobile is up to date"); return; }
+            if(!manual && System.currentTimeMillis()<prefs.getLong("update_snooze_until",0)) return;
+            offerUpdate(result.update);
+        });
+    }
+
+    private void offerUpdate(MobileUpdater.UpdateInfo update) {
+        if(updateDialogOpen||isFinishing()||isDestroyed()) return;
+        updateDialogOpen=true;
+        new AlertDialog.Builder(this).setTitle("Personal Launcher update available")
+                .setMessage("Version "+update.versionName+" is ready. Download the signed update and continue with Android's install confirmation?")
+                .setPositiveButton("Update",(dialog,which)->{ updateDialogOpen=false; startUpdate(update); })
+                .setNegativeButton("Later",(dialog,which)->{ updateDialogOpen=false; prefs.edit().putLong("update_snooze_until",System.currentTimeMillis()+24*60*60*1000L).apply(); })
+                .setOnCancelListener(dialog->{ updateDialogOpen=false; })
+                .show();
+    }
+
+    private void startUpdate(MobileUpdater.UpdateInfo update) {
+        pendingUpdate=update;
+        if(Build.VERSION.SDK_INT>=26 && !getPackageManager().canRequestPackageInstalls()) {
+            new AlertDialog.Builder(this).setTitle("Allow launcher updates")
+                    .setMessage("Android needs one-time permission to let Personal Launcher Mobile request signed updates. You will still confirm each installation.")
+                    .setPositiveButton("Open Android setting",(dialog,which)->startActivityForResult(
+                            new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),48))
+                    .setNegativeButton("Cancel",(dialog,which)->pendingUpdate=null).show();
+            return;
+        }
+        ProgressDialog progress=new ProgressDialog(this);
+        progress.setMessage("Downloading and verifying signed update…");
+        progress.setCancelable(false);
+        progress.show();
+        MobileUpdater.downloadAndInstall(this,update,message->{
+            if(progress.isShowing()) progress.dismiss();
+            Ui.toast(this,message);
+            if(message.startsWith("Android is opening")) pendingUpdate=null;
+        });
+    }
+
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==48) {
+            if(pendingUpdate!=null && Build.VERSION.SDK_INT>=26 && getPackageManager().canRequestPackageInstalls()) startUpdate(pendingUpdate);
+            else Ui.toast(this,"Allow installs from Personal Launcher Mobile to continue updating");
+            return;
+        }
         if(request==44 && result==RESULT_OK && data!=null && data.getData()!=null) {
             Uri uri=data.getData(); Ui.toast(this,"Reading settings backup"); images.execute(()-> {
                 try(java.io.InputStream in=getContentResolver().openInputStream(uri)) {
