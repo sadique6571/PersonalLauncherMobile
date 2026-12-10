@@ -208,7 +208,11 @@ final class WidgetKit {
         String temp = json == null ? null : Weather.temperature(json);
         String condition = json == null ? null : Weather.condition(json);
         views.setTextViewText(R.id.widget_temp, temp != null ? temp : "—");
-        views.setTextViewText(R.id.widget_condition, condition != null ? cachedLabel(context) + " · " + condition : WEATHER_UNAVAILABLE);
+        views.setTextViewText(R.id.widget_location, cachedLabel(context));
+        views.setTextViewText(R.id.widget_condition, condition != null ? condition : WEATHER_UNAVAILABLE);
+        int code = json == null ? Integer.MIN_VALUE : Weather.code(json);
+        views.setImageViewResource(R.id.widget_condition_icon,
+                code == Integer.MIN_VALUE ? R.drawable.ic_weather_cloudy : Weather.conditionIcon(code));
         views.setTextViewText(R.id.widget_highlow, highLowLine(json));
         views.setTextViewText(R.id.widget_feels, feelsLine(json));
         views.setTextViewText(R.id.widget_humidity, humidityLine(json));

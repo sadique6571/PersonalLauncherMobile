@@ -22,7 +22,7 @@ Independent Android phone launcher with the Personal Launcher theme family. The 
 
 ## Setup and permissions
 
-Open Launcher settings → Set as default Home, and approve Android's chooser. Notification access is optional: Launcher settings → Notification access. Notifications remain in memory; there is no telemetry, account login, notification-content logging or notification database. INTERNET is used only for the Home widget weather (Open-Meteo by default, or the Google Weather API when the user pastes his own key in Launcher settings → "Google Weather API key" — the key stays on the phone only, never in the app or the repo; a Google refresh uses 3 calls and falls back to Open-Meteo when the key, quota or network fails; a standard Google key needs billing attached in the Cloud project, 10,000 calls a month free, and a Maps Demo Key works without billing for a trial) for the current coarse location or the Okara fallback — see above; nothing else uses the network. Location access is optional and coarse-only: the first time the widget shows, Android asks once; deny it and the widget falls back to Okara. Grant it later from Launcher settings → Weather location, which opens the app's Android settings page. No location is tracked or shared; only the resolved place name and a coarse ~2 km grid reference are kept on the device for the place-name cache (see above). Grant it later from Launcher settings → Weather location, which opens the app's Android settings page. The same permission feeds the home-screen widgets: add a widget, tap it once to open the app, and allow location when Android asks — the widget then shows the current location's weather. A widget cannot ask for a runtime permission itself, so this one tap is the only step.
+Open Launcher settings → Set as default Home, and approve Android's chooser. Notification access is optional: Launcher settings → Notification access. Notifications remain in memory; there is no telemetry, account login, notification-content logging or notification database. INTERNET is used for weather (Open-Meteo by default, or the Google Weather API when the user pastes his own key in Launcher settings → "Google Weather API key" — the key stays on the phone only, never in the app or the repo; a Google refresh uses 3 calls and falls back to Open-Meteo when the key, quota or network fails; a standard Google key needs billing attached in the Cloud project, 10,000 calls a month free, and a Maps Demo Key works without billing for a trial) and for city/place lookup. Location access is optional and coarse-only: allow it when Home or the Weather screen asks; deny it and weather falls back to Okara. Grant it later from Launcher settings → Weather location, which opens Android's app settings. The app does not continuously track location or send it to Personal Launcher servers. Weather requests send coarse coordinates to the selected weather provider; a coarse ~2 km grid reference is kept locally for its place-name cache. To transfer a rounded location to the TV, explicitly open the Weather screen's TV-sharing action, copy its short code, and enter it in the TV's Weather city settings. A home-screen widget cannot request runtime permission itself; tap it once to open Weather and approve the Android prompt.
 
 To use the panel outside Home, edit Android's Quick Settings tiles and add **Personal Panel**. This tile opens our Activity; it does **not** replace the system notification shade or claim the top-edge gesture in other apps. Notification content is not shown while the phone is locked. Android may redact sensitive content, restrict actions or disconnect the listener. Work-profile/device policy restrictions remain in force.
 
@@ -30,15 +30,15 @@ No root or ADB helper is required. Core Home, tile and notifications do not requ
 
 ## Build in Android Studio
 
-Open this repository's root directory. Use JDK 17, SDK platform 36 and Gradle 8.13 (AGP 8.13.2). Minimum Android version is 9 / API 28; target SDK is 36. Package: `com.sadique.launcher.mobile`, separate from the TV package. Display version stays **7.0**; internal versionCode is **8** for this independent app.
+Open this repository's root directory. Use JDK 17, SDK platform 36 and Gradle 8.13 (AGP 8.13.2). Minimum Android version is 9 / API 28; target SDK is 36. Package: `com.sadique.launcher.mobile`, separate from the TV package. Display version stays **7.0**; internal versionCode is **12** for this independent app.
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
 ```
 
-Windows: use `gradlew.bat` with the same tasks. GitHub Actions uploads **PersonalLauncherMobile-dev-N** under the workflow's Artifacts section. The ZIP contains `app-debug.apk`, unit-test results and lint report. The repository is private, so artifact download requires GitHub sign-in.
+Windows: use `gradlew.bat` with the same tasks. GitHub Actions uploads **PersonalLauncherMobile-dev-N** under the workflow's Artifacts section. The ZIP contains `app-debug.apk`, unit-test results and lint report. The repository is public, so artifacts can be downloaded from the workflow run page.
 
-Development APKs use the runner's debug key and may have a different certificate on later builds. They are for first testing, not a production auto-update channel. Configure one persistent private release key before distributing upgradeable releases; see [SIGNING.md](SIGNING.md). Once configured, successful main builds publish a signed APK in GitHub Releases. Release assembly is checked but its unsigned APK is not offered as installable. No signing key is committed or generated into the source tree.
+Development APKs use the runner's debug key and may have a different certificate on later builds. They are for first testing, not a production auto-update channel. The `Mobile launcher checks` workflow runs tests, lint, APK builds and Android 16 panel-routing checks; successful main builds publish a signed APK in GitHub Releases using the repository's protected signing secrets. Release assembly is checked but an unsigned APK is not offered as installable. No signing key is committed or generated into the source tree.
 
 ## Device validation still required
 
@@ -75,7 +75,7 @@ What this build adds, and what it deliberately does not:
 
 Ten real Android home-screen widgets (one shared helper, `WidgetKit`, with one provider, layout and appwidget-provider XML per widget), so they can be placed on the phone's **default launcher** — Vivo Home / OriginOS — without setting this app as the default Home:
 
-- **Add them:** on the default Home screen, long-press an empty area → Widgets → find the widget by name → drag it onto the Home screen. Every widget can be resized (minimum 110dp).
+- **Add them:** on the default Home screen, long-press an empty area → Widgets → Personal Launcher Mobile → **Personal Weather** → drag it onto the Home screen. The weather card resizes: compact size shows place, temperature, condition and high/low; widening it reveals feels-like, humidity, wind, rain chance and sunrise/sunset in a TV-style blue panel. Other clock/weather widgets are listed below. Every widget can be resized (minimum 110dp).
 - **The 10 widgets:**
   1. **Analog Clock** — small 2x2, light face, glass card.
   2. **Analog Clock Dark** — small 2x2, dark navy face with white hands.
@@ -97,7 +97,7 @@ Ten real Android home-screen widgets (one shared helper, `WidgetKit`, with one p
 
 The launcher Home card shows analog and digital clocks, the date, and weather. Its analog hand sweeps at about 10 frames per second while Home is visible. On the stock launcher, Android draws the analog hands at the rate supported by the device.
 
-To set the TV weather location, choose **Weather code for TV** in mobile Launcher settings, allow approximate location, then enter the code under **Weather → Weather city → Use phone code** on TV. The code transfers a rounded location when entered.
+To set the TV weather location from the phone, add **Personal Weather** to the default launcher's Home screen and tap it to open the Weather screen. Choose **Use this phone's location on TV**, allow approximate location if asked, then copy the seven-character code. On TV, open **Settings → Weather → Weather city → Use phone code** and enter it. This sends the same rounded phone location to TV through the code; no account or location server is involved.
 
 What they are **not**: these are our own widgets, built from scratch in this repo — they are **not Apple’s official widgets** and they do not copy Apple’s code or assets. They are not a lock screen, they do not replace the system shade, and they do not host other apps’ widgets.
 

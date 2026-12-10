@@ -1,6 +1,11 @@
 package com.sadique.launcher.mobile;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.Manifest;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -27,6 +32,8 @@ import java.util.List;
  * of staying blank.
  */
 public class WeatherActivity extends Activity {
+    private static final int WEATHER_PERMISSION = 46;
+    private static final int TV_LOCATION_PERMISSION = 47;
     private static final int TEXT = Color.WHITE;
     private static final int MUTED = 0xff9fb3c8;
     private static final int CARD = 0x3320344f;
@@ -38,6 +45,7 @@ public class WeatherActivity extends Activity {
     private LinearLayout detailsBox, hourlyBox, dailyBox;
     private SunArcView sunArc;
     private TextView sunriseView, sunsetView, sunEventView;
+    private PhoneWeatherLocation phoneWeatherLocation;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -120,16 +128,81 @@ public class WeatherActivity extends Activity {
         refreshParams.topMargin = dp(16);
         page.addView(refresh, refreshParams);
 
+        Button sendToTv = new Button(this);
+        sendToTv.setText("Use this phone's location on TV");
+        sendToTv.setOnClickListener(v -> sharePhoneLocationWithTv());
+        LinearLayout.LayoutParams tvParams = new LinearLayout.LayoutParams(-1, -2);
+        tvParams.topMargin = dp(8);
+        page.addView(sendToTv, tvParams);
+
         setContentView(root);
         String cached = WidgetKit.cachedJson(this);
         if (cached != null) show(cached);
         else showUnavailable();
-        fetch();
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, WEATHER_PERMISSION);
+        } else fetch();
+    }
+
+    private void sharePhoneLocationWithTv() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, TV_LOCATION_PERMISSION);
+            return;
+        }
+        requestPhoneLocationCode();
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(request, permissions, grants);
+        if (request == WEATHER_PERMISSION) {
+            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) fetch();
+            else if (WidgetKit.cachedJson(this) == null) showUnavailable();
+            return;
+        }
+        if (request != TV_LOCATION_PERMISSION) return;
+        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) requestPhoneLocationCode();
+        else android.widget.Toast.makeText(this, "Allow approximate location to share it with the TV.",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    private void requestPhoneLocationCode() {
+        if (phoneWeatherLocation == null) phoneWeatherLocation = new PhoneWeatherLocation(this);
+        android.widget.Toast.makeText(this, "Getting approximate phone location…",
+                android.widget.Toast.LENGTH_SHORT).show();
+        phoneWeatherLocation.request(location -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (location == null) {
+                android.widget.Toast.makeText(this, "Phone location is unavailable. Turn on Location and try again.",
+                        android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            String code = PhoneWeatherLocation.code(location.getLatitude(), location.getLongitude());
+            String place = PlaceName.cachedName(this, location.getLatitude(), location.getLongitude());
+            String message = "Code: " + code + (place == null ? "" : "\n" + place)
+                    + "\n\nOn your TV, open Settings → Weather → Weather city → Use phone code, then enter this code.";
+            new AlertDialog.Builder(this).setTitle("Share weather location with TV")
+                    .setMessage(message)
+                    .setPositiveButton("Copy code", (dialog, which) -> {
+                        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("TV weather code", code));
+                        android.widget.Toast.makeText(this, "TV weather code copied", android.widget.Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("Done", null).show();
+        });
+    }
+
+    @Override protected void onDestroy() {
+        if (phoneWeatherLocation != null) phoneWeatherLocation.cancel();
+        super.onDestroy();
     }
 
     private void fetch() {
         WidgetKit.fetchWeather(this, (summary, highLow, json) -> runOnUiThread(() -> {
-            if (json != null) show(json);
+            if (json != null) {
+                show(json);
+                WeatherWidget.refreshCached(this);
+            }
             else if (WidgetKit.cachedJson(this) == null) showUnavailable();
         }));
     }

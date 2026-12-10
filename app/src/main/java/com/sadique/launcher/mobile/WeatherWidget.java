@@ -38,6 +38,15 @@ public class WeatherWidget extends AppWidgetProvider {
         if (ids.length > 0) update(context.getApplicationContext(), manager, ids, () -> {});
     }
 
+    /** Update installed standalone weather cards from the newly saved cache without another request. */
+    static void refreshCached(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        String json = WidgetKit.cachedJson(context);
+        for (int id : manager.getAppWidgetIds(new ComponentName(context, WeatherWidget.class))) {
+            render(context, manager, id, json);
+        }
+    }
+
     private static void update(Context context, AppWidgetManager manager, int[] ids, Runnable done) {
         boolean fetching = false;
         try {
