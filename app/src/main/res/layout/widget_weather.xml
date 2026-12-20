@@ -25,9 +25,17 @@
                     android:includeFontPadding="false" android:maxLines="1" android:text="24°"
                     android:textColor="#ffffff" android:textSize="48sp" android:textStyle="bold"
                     android:shadowColor="#dd000000" android:shadowDx="0" android:shadowDy="2" android:shadowRadius="4"/>
+                <ViewFlipper android:layout_width="68dp" android:layout_height="68dp"
+                android:importantForAccessibility="no" android:autoStart="true"
+                android:flipInterval="4000" android:animateFirstView="false"
+                android:inAnimation="@anim/weather_arrive" android:outAnimation="@anim/weather_depart">
                 <ImageView android:id="@+id/widget_orb"
-                    android:layout_width="68dp" android:layout_height="68dp"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
                     android:importantForAccessibility="no" android:scaleType="fitCenter"/>
+                <ImageView android:id="@+id/widget_orb_alt"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:importantForAccessibility="no" android:scaleType="fitCenter"/>
+            </ViewFlipper>
             </LinearLayout>
             <TextView android:id="@+id/widget_condition"
                 android:layout_width="match_parent" android:layout_height="wrap_content"

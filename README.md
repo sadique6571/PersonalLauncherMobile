@@ -93,7 +93,7 @@ Ten real Android home-screen widgets (one shared helper, `WidgetKit`, with one p
 - **Location permission:** a widget cannot ask for a runtime permission itself. Tap a weather widget once to open the Weather screen (or a clock widget to open the app), allow location when Android asks (coarse only, asked once), and the widgets show the current location's weather. Deny it and they use the Okara fallback. No fine location, no continuous or background tracking, no stored coordinates. The app refreshes the widgets when it resumes, so granting permission updates them right away.
 - **Updates:** Android refreshes weather widgets about every 30 minutes; the Harmony sky, sun/moon and condition artwork is rendered again with each weather reading. Android's remote home-screen widget system does not support the continuous rain/snow animations used by the active TV launcher scene. Clock hands move inside the widget host between refreshes.
 
-Weather artwork credits: Moon — NASA SVS (LRO/LOLA/LROC); Sun — NASA/SDO HMI; clouds, fog and storm scenes — NOAA/NWS JetStream.
+Weather artwork credits: Moon — [NASA SVS, Ernie Wright](https://svs.gsfc.nasa.gov/5587/), eight approximate phase samples from 2026 (frames 0060, 0149, 0237, 0326, 0415, 0503, 0592, 0680); Sun — [NASA/SDO AIA 171 Å](https://sdo.gsfc.nasa.gov/assets/img/latest/latest_512_0171.jpg), false-colour image from 20 December 2026; clouds, fog and storm scenes — NOAA/NWS JetStream.
 
 ## Home analog clock (smooth sweep)
 
@@ -124,3 +124,5 @@ Icon-only Home toolbar, icon dock, theme-owned glass bevels, compact notificatio
 ## Restoring the initial test preferences
 
 After retaining an explicit XML backup from the debug test installation, use Launcher settings → Import saved settings (.xml). Only whitelisted Home/dock, wallpaper URI, selected style and per-theme appearance values are imported; permissions, notification data and signing material are excluded. The file is size-bounded and parsed before preferences are changed. Android-controlled permissions and persisted photo access must be granted separately after a signature-change reinstall.
+
+The Harmony weather widget uses two 96 × 96 frames in both layouts. The widget host runs the transition when visible. There is no background animation service. Hosts that suppress widget animation can still show the current weather.

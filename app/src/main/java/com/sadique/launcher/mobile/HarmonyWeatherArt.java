@@ -22,7 +22,11 @@ final class HarmonyWeatherArt {
     private static final Object LOCK = new Object();
     private static int cachedCode = Integer.MIN_VALUE;
     private static boolean cachedDay;
-    private static Bitmap cachedScene, cachedOrb;
+    private static Bitmap cachedScene, cachedOrb, alternate;
+    private static int phase = -1;
+    private static final int[] MOONS = {R.drawable.nasa_moon0, R.drawable.nasa_moon1,
+            R.drawable.nasa_moon2, R.drawable.nasa_moon3, R.drawable.nasa_moon4,
+            R.drawable.nasa_moon5, R.drawable.nasa_moon6, R.drawable.nasa_moon7};
     private static Bitmap sun, moon, cloud, clouds, overcast, storm, fog;
 
     private HarmonyWeatherArt() { }
@@ -42,18 +46,32 @@ final class HarmonyWeatherArt {
         synchronized (LOCK) { return cachedOrb; }
     }
 
+    static Bitmap alternate(Context context, String json) {
+        synchronized (LOCK) {
+            scene(context, json);
+            return alternate;
+        }
+    }
+
     private static void render(int code, boolean day) {
         int kind = kind(code);
         cachedScene = drawScene(kind, day, code);
-        cachedOrb = drawOrb(kind, day, code);
+        cachedOrb = drawOrb(kind, day, code, 0);
+        alternate = drawOrb(kind, day, code, 1);
         cachedCode = code;
         cachedDay = day;
     }
 
     private static void prepare(Context context) {
+        int next = LunarPhase.index(System.currentTimeMillis());
+        if (phase != next || moon == null) {
+            moon = disc(decode(context, MOONS[next], 256), 55f);
+            if (moon == null) moon = disc(decode(context, R.drawable.weather_moon_nasa, 256), 54f);
+            phase = next;
+            cachedScene = null;
+        }
         if (sun != null) return;
-        sun = disc(decode(context, R.drawable.weather_sun_sdo, 256), 60f);
-        moon = disc(decode(context, R.drawable.weather_moon_nasa, 256), 57f);
+        sun = disc(decode(context, R.drawable.nasa_sun, 256), 52f);
         clouds = decode(context, R.drawable.weather_clouds_noaa, 512);
         cloud = clouds == null ? null : extractCloud(clouds);
         overcast = decode(context, R.drawable.weather_overcast_noaa, 512);
@@ -153,30 +171,33 @@ final class HarmonyWeatherArt {
         return result;
     }
 
-    private static Bitmap drawOrb(int kind, boolean day, int code) {
+    private static Bitmap drawOrb(int kind, boolean day, int code, int frame) {
         Bitmap result = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
         canvas.scale(.6f, .6f);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         if (kind == CLEAR || kind == PARTLY) {
             Bitmap disc = day ? sun : moon;
-            if (disc != null) canvas.drawBitmap(disc, null, new RectF(7, 0, 153, 146), paint);
+            paint.setColor(day ? 0x30ffb237 : 0x3092bdff);
+            canvas.drawCircle(80, 78, 66 + 5 * frame, paint);
+            paint.setColor(Color.WHITE);
+            if (disc != null) canvas.drawBitmap(disc, null, new RectF(2, 0, 158, 156), paint);
         }
         if (kind != CLEAR && kind != 0) {
             if (cloud != null) {
                 boolean wet = kind == RAIN || kind == STORM;
                 paint.setColorFilter(new PorterDuffColorFilter(wet ? 0xff82909b : 0xffe3e8eb, PorterDuff.Mode.MULTIPLY));
-                canvas.drawBitmap(cloud, null, new RectF(0, kind == PARTLY ? 45 : 24, 160, 158), paint);
+                canvas.drawBitmap(cloud, null, new RectF(10 * frame, kind == PARTLY ? 57 : 24, 150 + 10 * frame, 156), paint);
                 paint.setColorFilter(null);
             }
             if (kind == RAIN || kind == STORM) {
                 paint.setColor(0xffa9c4d3);
                 paint.setStrokeWidth(2f);
                 int count = kind == STORM ? 8 : Math.max(4, Math.min(7, code % 8));
-                for (int i = 0; i < count; i++) canvas.drawLine(35 + i * 15, 121, 29 + i * 15, 143, paint);
+                for (int i = 0; i < count; i++) canvas.drawLine(35 + i * 15, 116 + frame * 10, 29 + i * 15, 138 + frame * 10, paint);
             } else if (kind == SNOW) {
                 paint.setColor(0xfff0f5f7);
-                for (int i = 0; i < 5; i++) canvas.drawCircle(34 + i * 19, 137 + (i % 2) * 5, 2.4f, paint);
+                for (int i = 0; i < 5; i++) canvas.drawCircle(34 + i * 19, 128 + frame * 10 + (i % 2) * 5, 2.4f, paint);
             } else if (kind == FOG) {
                 paint.setColor(0xffd7e3e8);
                 paint.setStrokeWidth(3f);

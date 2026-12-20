@@ -223,6 +223,7 @@ final class WidgetKit {
     static void fillHarmonyWeatherArt(Context context, RemoteViews views, String json) {
         views.setImageViewBitmap(R.id.widget_scene, HarmonyWeatherArt.scene(context, json));
         views.setImageViewBitmap(R.id.widget_orb, HarmonyWeatherArt.orb(context, json));
+        views.setImageViewBitmap(R.id.widget_orb_alt, HarmonyWeatherArt.alternate(context, json));
     }
 
     /** Result of a weather fetch: the one-line summary, today's high/low, and the raw JSON. */
