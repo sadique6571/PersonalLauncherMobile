@@ -13,12 +13,17 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.Build;
+import android.os.CancellationSignal;
 import android.widget.RemoteViews;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Date;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Shared code for the home-screen widget pack (10 widgets). Every widget
@@ -227,6 +232,26 @@ final class WidgetKit {
     }
 
     /** Result of a weather fetch: the one-line summary, today's high/low, and the raw JSON. */
+
+    /** One fresh GPS fix, waiting at most 8 seconds; null on timeout/failure.
+     *  Runs on the fetch thread, never the UI thread. */
+    @SuppressLint("MissingPermission")
+    private static Location freshGpsFix(LocationManager locations) {
+        if (Build.VERSION.SDK_INT < 30) return null;
+        try {
+            if (!locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) return null;
+            AtomicReference<Location> fix = new AtomicReference<>();
+            CountDownLatch done = new CountDownLatch(1);
+            CancellationSignal cancel = new CancellationSignal();
+            locations.getCurrentLocation(LocationManager.GPS_PROVIDER, cancel,
+                    Runnable::run, location -> { fix.set(location); done.countDown(); });
+            if (!done.await(8, TimeUnit.SECONDS)) cancel.cancel();
+            return fix.get();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     interface FetchCallback {
         void onResult(String summary, String highLow, String json);
     }
@@ -247,8 +272,16 @@ final class WidgetKit {
                     LocationManager locations = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
                     Location last = null;
                     if (locations != null) {
-                        try { last = locations.getLastKnownLocation(LocationManager.GPS_PROVIDER); }
-                        catch (SecurityException ignored) { }
+                        // Fresh GPS fix first when precise permission is held:
+                        // last-known alone can be the old coarse network fix.
+                        if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                                == PackageManager.PERMISSION_GRANTED) {
+                            last = freshGpsFix(locations);
+                        }
+                        if (last == null) {
+                            try { last = locations.getLastKnownLocation(LocationManager.GPS_PROVIDER); }
+                            catch (SecurityException ignored) { }
+                        }
                         if (last == null) {
                             try { last = locations.getLastKnownLocation(LocationManager.NETWORK_PROVIDER); }
                             catch (SecurityException ignored) { }
@@ -273,6 +306,13 @@ final class WidgetKit {
                     if (json != null) {
                         summary = Weather.summary(json, label);
                         highLow = Weather.highLow(json);
+                    } else {
+                        // Say why Google failed instead of silently using
+                        // Open-Meteo (e.g. BILLING_DISABLED on a key whose
+                        // project has no billing account attached).
+                        String reason = lastGoogleError;
+                        label = label + " · Open-Meteo (Google: "
+                                + (reason == null || reason.isEmpty() ? "failed" : reason) + ")";
                     }
                 }
                 if (json == null) {
@@ -304,7 +344,10 @@ final class WidgetKit {
      * Returns null on any failure (bad key, quota spent, offline) — the
      * caller then falls back to Open-Meteo. Runs on the caller's thread.
      */
+    private static volatile String lastGoogleError;
+
     private static String fetchGoogleJson(double latitude, double longitude, String key) {
+        lastGoogleError = null;
         try {
             String current = get(Weather.googleCurrentConditionsUrl(latitude, longitude, key));
             if (current == null) return null;
@@ -321,7 +364,12 @@ final class WidgetKit {
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
             connection.setRequestMethod("GET");
-            if (connection.getResponseCode() != 200) { connection.disconnect(); return null; }
+            int code = connection.getResponseCode();
+            if (code != 200) {
+                lastGoogleError = "HTTP " + code + errorReason(connection);
+                connection.disconnect();
+                return null;
+            }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] block = new byte[4096];
             int length;
@@ -333,7 +381,34 @@ final class WidgetKit {
             }
             connection.disconnect();
             return out.toString("UTF-8");
-        } catch (Exception offline) { return null; }
+        } catch (Exception offline) {
+            if (lastGoogleError == null) lastGoogleError = offline.getClass().getSimpleName();
+            return null;
+        }
+    }
+
+    /** Google error reason (e.g. BILLING_DISABLED) from an error body, or "". */
+    private static String errorReason(HttpURLConnection connection) {
+        try (InputStream in = connection.getErrorStream()) {
+            if (in == null) return "";
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] block = new byte[4096];
+            int length;
+            while ((length = in.read(block)) != -1) {
+                if (out.size() + length > 16384) break;
+                out.write(block, 0, length);
+            }
+            String body = out.toString("UTF-8");
+            for (String field : new String[]{"\"reason\":\"", "\"status\":\""}) {
+                int start = body.indexOf(field);
+                if (start >= 0) {
+                    start += field.length();
+                    int end = body.indexOf('"', start);
+                    if (end > start) return " " + body.substring(start, end);
+                }
+            }
+        } catch (Exception ignored) { }
+        return "";
     }
 
     /** Refresh every installed widget of the pack (called when the app resumes, e.g. after granting location). */

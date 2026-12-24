@@ -156,7 +156,15 @@ final class MobileUpdater {
             int sessionId = -1;
             try {
                 File apk = new File(activity.getCacheDir(), "mobile-update-" + update.versionCode + ".apk");
-                download(update, apk);
+                Exception lastFailure = null;
+                for (int attempt = 1; attempt <= 3 && lastFailure == null; attempt++) {
+                    try { download(update, apk); }
+                    catch (Exception failure) {
+                        if (attempt == 3) lastFailure = failure;
+                        else Thread.sleep(2000L * attempt);
+                    }
+                }
+                if (lastFailure != null) throw lastFailure;
                 android.content.pm.PackageInfo archive = activity.getPackageManager()
                         .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
                 if (archive == null || !activity.getPackageName().equals(archive.packageName)
@@ -188,18 +196,23 @@ final class MobileUpdater {
                     try { activity.getPackageManager().getPackageInstaller().abandonSession(sessionId); }
                     catch (Exception ignored) { }
                 }
-                MAIN.post(() -> callback.accept("Update failed. Check your connection and try again."));
+                String detail = failure.getMessage();
+                MAIN.post(() -> callback.accept("Update failed: "
+                        + failure.getClass().getSimpleName()
+                        + (detail == null || detail.isEmpty() ? "" : " — " + detail)));
             }
         }, "mobile-update-install").start();
     }
 
     private static void download(UpdateInfo update, File destination) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(update.apkUrl).openConnection();
-        connection.setConnectTimeout(10000);
-        connection.setReadTimeout(30000);
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(60000);
         connection.setRequestMethod("GET");
+        connection.setRequestProperty("User-Agent", "PersonalLauncherMobile/7.0");
         try {
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) throw new IllegalStateException("APK download failed");
+            int code = connection.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) throw new IllegalStateException("APK download HTTP " + code);
             int advertisedLength = connection.getContentLength();
             if (advertisedLength >= 0 && advertisedLength != update.apkSize) throw new IllegalStateException("APK size changed");
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
