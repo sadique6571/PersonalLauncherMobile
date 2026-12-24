@@ -21,6 +21,7 @@ final class PhoneWeatherLocation implements LocationListener {
     private final Context context;
     private final LocationManager manager;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private Location best;
     private final Runnable timeout = () -> finish(best);
     private Consumer<Location> result;
 
@@ -77,7 +78,6 @@ final class PhoneWeatherLocation implements LocationListener {
         if (callback != null) callback.accept(location);
     }
 
-    private Location best;
     @Override public void onLocationChanged(Location location) {
         if (best == null || location.getAccuracy() < best.getAccuracy()) best = location;
         if (location.getAccuracy() <= 50f) finish(location);
