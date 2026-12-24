@@ -215,7 +215,8 @@ public final class HomeActivity extends Activity {
         // re-fetch (and, with a Google key, re-spend 3 API calls) on
         // every resume. WidgetKit.fetchWeather does the location lookup,
         // the place-name lookup and the Okara fallback itself.
-        if (WidgetKit.cachedJson(this) != null && System.currentTimeMillis() - WidgetKit.lastWeatherFetchAt(this) < WidgetKit.UPDATE_PERIOD_MILLIS) return;
+        long gate = WidgetKit.cachedLabel(this).contains("fallback") ? 5 * 60 * 1000L : WidgetKit.UPDATE_PERIOD_MILLIS;
+        if (WidgetKit.cachedJson(this) != null && System.currentTimeMillis() - WidgetKit.lastWeatherFetchAt(this) < gate) return;
         WidgetKit.noteWeatherFetchAttempt(this);
         WidgetKit.fetchWeather(this, (summary, highLow, json) -> main.post(() -> {
             if (isDestroyed() || weather == null) return;

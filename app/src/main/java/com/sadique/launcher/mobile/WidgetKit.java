@@ -236,14 +236,14 @@ final class WidgetKit {
     /** One fresh GPS fix, waiting at most 8 seconds; null on timeout/failure.
      *  Runs on the fetch thread, never the UI thread. */
     @SuppressLint("MissingPermission")
-    private static Location freshGpsFix(LocationManager locations) {
+    private static Location freshFix(LocationManager locations, String provider) {
         if (Build.VERSION.SDK_INT < 30) return null;
         try {
-            if (!locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) return null;
+            if (!locations.isProviderEnabled(provider)) return null;
             AtomicReference<Location> fix = new AtomicReference<>();
             CountDownLatch done = new CountDownLatch(1);
             CancellationSignal cancel = new CancellationSignal();
-            locations.getCurrentLocation(LocationManager.GPS_PROVIDER, cancel,
+            locations.getCurrentLocation(provider, cancel,
                     Runnable::run, location -> { fix.set(location); done.countDown(); });
             if (!done.await(8, TimeUnit.SECONDS)) cancel.cancel();
             return fix.get();
@@ -276,7 +276,8 @@ final class WidgetKit {
                         // last-known alone can be the old coarse network fix.
                         if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                                 == PackageManager.PERMISSION_GRANTED) {
-                            last = freshGpsFix(locations);
+                            last = freshFix(locations, LocationManager.GPS_PROVIDER);
+                            if (last == null) last = freshFix(locations, LocationManager.NETWORK_PROVIDER);
                         }
                         if (last == null) {
                             try { last = locations.getLastKnownLocation(LocationManager.GPS_PROVIDER); }
@@ -287,7 +288,22 @@ final class WidgetKit {
                             catch (SecurityException ignored) { }
                         }
                     }
-                    if (last != null) { latitude = last.getLatitude(); longitude = last.getLongitude(); label = "Current location"; }
+                    if (last != null) {
+                        latitude = last.getLatitude(); longitude = last.getLongitude(); label = "Current location";
+                        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                                .putString("weather_lat", Double.toString(Math.round(latitude * 1000.0) / 1000.0))
+                                .putString("weather_lon", Double.toString(Math.round(longitude * 1000.0) / 1000.0)).apply();
+                    } else {
+                        // No fix this time (indoors, GPS slow): reuse the
+                        // last good place instead of jumping to Okara.
+                        android.content.SharedPreferences prefs =
+                                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                        try {
+                            latitude = Double.parseDouble(prefs.getString("weather_lat", ""));
+                            longitude = Double.parseDouble(prefs.getString("weather_lon", ""));
+                            label = "Current location";
+                        } catch (Exception noSavedPlace) { /* Okara fallback stays */ }
+                    }
                 }
                 // Real place name for the weather panel ("54-2L", "Okara", ...):
                 // one free keyless reverse lookup, cached — see PlaceName.
