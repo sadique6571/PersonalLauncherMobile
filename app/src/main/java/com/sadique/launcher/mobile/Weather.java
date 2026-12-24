@@ -8,7 +8,7 @@ import java.util.Locale;
 
 /**
  * Live weather from Open-Meteo (free, no key, no account). The request uses
- * the phone's current coarse location when the user allows it; coordinates
+ * the phone's current precise location when the user allows it; coordinates
  * go only to Open-Meteo for that one request and are never stored or sent
  * anywhere else. When there is no location, Okara (30.81, 73.45) is the
  * fallback and the widget says so. Plain-string JSON parsing, no library.

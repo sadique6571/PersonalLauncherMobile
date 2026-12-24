@@ -27,7 +27,7 @@ import java.util.Date;
  * Open-Meteo fetch — the fetch logic lives here once, not once per widget.
  *
  * Weather reuses {@link Weather} (Open-Meteo, free, no key): the current
- * coarse location once per refresh, Okara (30.81, 73.45) as the labelled
+ * precise location once per refresh, Okara (30.81, 73.45) as the labelled
  * fallback, cached reading offline. A weather line is never blank: without
  * any reading it says "Weather unavailable" and each missing detail shows
  * "—". Coordinates go only to Open-Meteo for that one request and are
@@ -242,12 +242,17 @@ final class WidgetKit {
             double latitude = Weather.OKARA_LATITUDE, longitude = Weather.OKARA_LONGITUDE;
             String label = "Okara · fallback";
             try {
-                if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        || context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                     LocationManager locations = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
                     Location last = null;
                     if (locations != null) {
-                        last = locations.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
-                        if (last == null) last = locations.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                        try { last = locations.getLastKnownLocation(LocationManager.GPS_PROVIDER); }
+                        catch (SecurityException ignored) { }
+                        if (last == null) {
+                            try { last = locations.getLastKnownLocation(LocationManager.NETWORK_PROVIDER); }
+                            catch (SecurityException ignored) { }
+                        }
                     }
                     if (last != null) { latitude = last.getLatitude(); longitude = last.getLongitude(); label = "Current location"; }
                 }

@@ -194,10 +194,10 @@ public final class HomeActivity extends Activity {
     private void weather() {
         String cached=prefs.getString("weather_text","");
         if (weather != null) weather.setText(WidgetKit.weatherText(null, cached));
-        if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED
-                && !prefs.getBoolean("location_asked",false)) {
-            prefs.edit().putBoolean("location_asked",true).apply();
-            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},45);
+        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED
+                && !prefs.getBoolean("precise_location_asked",false)) {
+            prefs.edit().putBoolean("precise_location_asked",true).apply();
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},45);
             return;
         }
         fetchWeatherLine();
@@ -206,8 +206,8 @@ public final class HomeActivity extends Activity {
         super.onRequestPermissionsResult(request,permissions,grants);
         if (request == 45) fetchWeatherLine();
         if (request == 46) {
-            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) showWeatherCode();
-            else Ui.toast(this, "Allow approximate location to create a TV code");
+            if (grants.length > 1 && (grants[0] == PackageManager.PERMISSION_GRANTED || grants[1] == PackageManager.PERMISSION_GRANTED)) showWeatherCode();
+            else Ui.toast(this, "Allow location to create a TV code");
         }
     }
     private void fetchWeatherLine() {
@@ -223,12 +223,13 @@ public final class HomeActivity extends Activity {
         }));
     }
     private void showWeatherCode() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 46);
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION}, 46);
             return;
         }
         if (phoneWeatherLocation == null) phoneWeatherLocation = new PhoneWeatherLocation(this);
-        Ui.toast(this, "Getting approximate location…");
+        Ui.toast(this, "Getting precise location…");
         phoneWeatherLocation.request(location -> {
             if (isFinishing() || isDestroyed()) return;
             if (location == null) {
@@ -357,7 +358,7 @@ public final class HomeActivity extends Activity {
             showWeatherCode();
         }));
         options.addView(Ui.button(this,theme,"Weather location",()->open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())))));
-        TextView weatherInfo=Ui.text(this,theme,"Weather uses your current coarse location, once per refresh. Deny it in Android settings and the widget falls back to Okara. Coordinates are never stored.",13); weatherInfo.setPadding(0,Ui.dp(this,10),0,Ui.dp(this,14)); options.addView(weatherInfo);
+        TextView weatherInfo=Ui.text(this,theme,"Weather uses your current precise location, once per refresh. Deny it in Android settings and the widget falls back to Okara. Coordinates are never stored.",13); weatherInfo.setPadding(0,Ui.dp(this,10),0,Ui.dp(this,14)); options.addView(weatherInfo);
         options.addView(Ui.text(this,theme,"Google Weather API key",16));
         EditText keyField=new EditText(this);
         keyField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);

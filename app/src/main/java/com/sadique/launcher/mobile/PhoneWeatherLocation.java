@@ -21,7 +21,7 @@ final class PhoneWeatherLocation implements LocationListener {
     private final Context context;
     private final LocationManager manager;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable timeout = () -> finish(null);
+    private final Runnable timeout = () -> finish(best);
     private Consumer<Location> result;
 
     PhoneWeatherLocation(Context context) {
@@ -32,9 +32,12 @@ final class PhoneWeatherLocation implements LocationListener {
     @SuppressLint("MissingPermission")
     void request(Consumer<Location> callback) {
         cancel();
+        best = null;
         result = callback;
-        if (manager == null || context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
+        if (manager == null || (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+                && context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED)) {
             finish(null);
             return;
         }
@@ -42,24 +45,23 @@ final class PhoneWeatherLocation implements LocationListener {
         Location recent = null;
         boolean listening = false;
         for (String provider : manager.getProviders(true)) {
-            if (LocationManager.GPS_PROVIDER.equals(provider)) continue;
             try {
                 Location last = manager.getLastKnownLocation(provider);
                 long age = last == null ? -1
                         : SystemClock.elapsedRealtime() - last.getElapsedRealtimeNanos() / 1_000_000L;
                 if (age >= 0 && age <= MAX_AGE_MS && (recent == null
-                        || last.getElapsedRealtimeNanos() > recent.getElapsedRealtimeNanos())) {
+                        || last.getAccuracy() < recent.getAccuracy())) {
                     recent = last;
                 }
                 if (LocationManager.PASSIVE_PROVIDER.equals(provider)) continue;
                 manager.requestLocationUpdates(provider, 0, 0f, this, Looper.getMainLooper());
                 listening = true;
             } catch (IllegalArgumentException | SecurityException ignored) {
-                // Some devices expose providers that require more than approximate permission.
+                // Some devices expose providers that need a permission we do not hold.
             }
         }
-        if (recent != null || !listening) finish(recent);
-        else main.postDelayed(timeout, TIMEOUT_MS);
+        if ((recent != null && recent.getAccuracy() <= 100f) || !listening) finish(recent);
+        else { best = recent; main.postDelayed(timeout, TIMEOUT_MS); }
     }
 
     void cancel() {
@@ -75,7 +77,11 @@ final class PhoneWeatherLocation implements LocationListener {
         if (callback != null) callback.accept(location);
     }
 
-    @Override public void onLocationChanged(Location location) { finish(location); }
+    private Location best;
+    @Override public void onLocationChanged(Location location) {
+        if (best == null || location.getAccuracy() < best.getAccuracy()) best = location;
+        if (location.getAccuracy() <= 50f) finish(location);
+    }
     @Override public void onProviderEnabled(String provider) { }
     @Override public void onProviderDisabled(String provider) { }
     @Override public void onStatusChanged(String provider, int status, Bundle extras) { }

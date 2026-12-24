@@ -23,7 +23,7 @@ import java.util.List;
  * Full Weather screen (glass/dark design): big current temperature,
  * condition and icon, a details grid, the sunrise/sunset path, the next
  * 12 hours and the 7-day forecast. Data is the same Open-Meteo feed the
- * widgets use (free, no key): current coarse location, Okara fallback,
+ * widgets use (free, no key): current precise location, Okara fallback,
  * cached offline. The location line shows the real place name ("54-2L",
  * "Okara", ... — free keyless reverse lookup, see {@link PlaceName});
  * with no name it says "Current location". Tapping a weather widget opens
@@ -139,15 +139,15 @@ public class WeatherActivity extends Activity {
         String cached = WidgetKit.cachedJson(this);
         if (cached != null) show(cached);
         else showUnavailable();
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, WEATHER_PERMISSION);
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, WEATHER_PERMISSION);
         } else fetch();
     }
 
     private void sharePhoneLocationWithTv() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, TV_LOCATION_PERMISSION);
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, TV_LOCATION_PERMISSION);
             return;
         }
         requestPhoneLocationCode();
@@ -156,19 +156,19 @@ public class WeatherActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
         if (request == WEATHER_PERMISSION) {
-            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) fetch();
+            if (grants.length > 1 && (grants[0] == PackageManager.PERMISSION_GRANTED || grants[1] == PackageManager.PERMISSION_GRANTED)) fetch();
             else if (WidgetKit.cachedJson(this) == null) showUnavailable();
             return;
         }
         if (request != TV_LOCATION_PERMISSION) return;
-        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) requestPhoneLocationCode();
-        else android.widget.Toast.makeText(this, "Allow approximate location to share it with the TV.",
+        if (grants.length > 1 && (grants[0] == PackageManager.PERMISSION_GRANTED || grants[1] == PackageManager.PERMISSION_GRANTED)) requestPhoneLocationCode();
+        else android.widget.Toast.makeText(this, "Allow location to share it with the TV.",
                 android.widget.Toast.LENGTH_LONG).show();
     }
 
     private void requestPhoneLocationCode() {
         if (phoneWeatherLocation == null) phoneWeatherLocation = new PhoneWeatherLocation(this);
-        android.widget.Toast.makeText(this, "Getting approximate phone location…",
+        android.widget.Toast.makeText(this, "Getting precise phone location…",
                 android.widget.Toast.LENGTH_SHORT).show();
         phoneWeatherLocation.request(location -> {
             if (isFinishing() || isDestroyed()) return;
