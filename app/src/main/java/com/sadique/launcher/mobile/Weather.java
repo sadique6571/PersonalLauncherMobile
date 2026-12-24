@@ -222,9 +222,12 @@ final class Weather {
     static List<String> gObjects(String json, String key) {
         List<String> out = new ArrayList<>();
         if (json == null) return out;
-        int at = json.indexOf("\"" + key + "\":[");
+        int at = json.indexOf("\"" + key + "\"");
         if (at < 0) return out;
-        int i = json.indexOf('[', at) + 1;
+        int i = at + key.length() + 2;
+        while (i < json.length() && json.charAt(i) != '[') i++;
+        if (i >= json.length()) return out;
+        i++;
         while (i < json.length()) {
             while (i < json.length() && (json.charAt(i) == ' ' || json.charAt(i) == ',' || json.charAt(i) == '\n'
                     || json.charAt(i) == '\r' || json.charAt(i) == '\t')) i++;
@@ -601,8 +604,12 @@ final class Weather {
     /** Object body of "name":{...} (including the braces), or null. */
     static String section(String json,String name) {
         if(json==null) return null;
-        int at=json.indexOf("\""+name+"\":{"); if(at<0) return null;
-        int start=json.indexOf('{',at);
+        // Google returns pretty-printed JSON ("name": { ... }), Open-Meteo
+        // compact — tolerate whitespace around the colon.
+        int at=json.indexOf("\""+name+"\""); if(at<0) return null;
+        int start=at+name.length()+2;
+        while(start<json.length() && (json.charAt(start)==' ' || json.charAt(start)==':' || json.charAt(start)=='\n' || json.charAt(start)=='\r' || json.charAt(start)=='\t')) start++;
+        if(start>=json.length() || json.charAt(start)!='{') return null;
         int depth=0;
         for(int i=start;i<json.length();i++) {
             char c=json.charAt(i);

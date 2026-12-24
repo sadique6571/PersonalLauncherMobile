@@ -78,6 +78,18 @@ public final class GoogleWeatherTest {
         assertEquals("17°", Weather.daily(adapted).get(0).low);
     }
 
+    @Test public void prettyPrintedGoogleResponseParses() {
+        // Real Google responses are pretty-printed: "temperature": { ... }
+        String pretty = CURRENT.replace("\":", "\": ").replace(":{", ": {").replace(":[", ": [");
+        String hours = hoursJson().replace("\":", "\": ").replace(":{", ": {").replace(":[", ": [");
+        String days = daysJson().replace("\":", "\": ").replace(":{", ": {").replace(":[", ": [");
+        String adapted = Weather.fromGoogle(pretty, hours, days);
+        assertTrue(adapted != null && !adapted.isEmpty());
+        assertEquals("24°", Weather.temperature(adapted));
+        assertEquals(12, Weather.hourly(adapted, 12).size());
+        assertEquals(7, Weather.daily(adapted).size());
+    }
+
     @Test public void conditionTypeMapping() {
         assertEquals(0, Weather.googleCode("CLEAR"));
         assertEquals(1, Weather.googleCode("MOSTLY_CLEAR"));

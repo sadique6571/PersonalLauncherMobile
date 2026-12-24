@@ -353,7 +353,9 @@ final class WidgetKit {
             if (current == null) return null;
             String hours = get(Weather.googleForecastHoursUrl(latitude, longitude, key));
             String days = get(Weather.googleForecastDaysUrl(latitude, longitude, key));
-            return Weather.fromGoogle(current, hours, days);
+            String mapped = Weather.fromGoogle(current, hours, days);
+            if (mapped == null && lastGoogleError == null) lastGoogleError = "bad response";
+            return mapped;
         } catch (Exception offline) { return null; }
     }
 
@@ -399,12 +401,14 @@ final class WidgetKit {
                 out.write(block, 0, length);
             }
             String body = out.toString("UTF-8");
-            for (String field : new String[]{"\"reason\":\"", "\"status\":\""}) {
+            for (String field : new String[]{"\"reason\"", "\"status\""}) {
                 int start = body.indexOf(field);
                 if (start >= 0) {
-                    start += field.length();
-                    int end = body.indexOf('"', start);
-                    if (end > start) return " " + body.substring(start, end);
+                    start = body.indexOf('"', start + field.length() + 1);
+                    if (start >= 0) {
+                        int end = body.indexOf('"', start + 1);
+                        if (end > start + 1) return " " + body.substring(start + 1, end);
+                    }
                 }
             }
         } catch (Exception ignored) { }
