@@ -176,13 +176,16 @@ final class MobileUpdater {
                 params.setSize(update.apkSize);
                 params.setAppPackageName(activity.getPackageName());
                 sessionId = installer.createSession(params);
-                try (PackageInstaller.Session session = installer.openSession(sessionId);
-                     FileInputStream in = new FileInputStream(apk);
-                     OutputStream out = session.openWrite("base.apk", 0, update.apkSize)) {
-                    byte[] block = new byte[32768];
-                    int count;
-                    while ((count = in.read(block)) != -1) out.write(block, 0, count);
-                    session.fsync(out);
+                try (PackageInstaller.Session session = installer.openSession(sessionId)) {
+                    // Write and CLOSE the stream before commit: committing
+                    // with the file still open throws "Files still open".
+                    try (FileInputStream in = new FileInputStream(apk);
+                         OutputStream out = session.openWrite("base.apk", 0, update.apkSize)) {
+                        byte[] block = new byte[32768];
+                        int count;
+                        while ((count = in.read(block)) != -1) out.write(block, 0, count);
+                        session.fsync(out);
+                    }
                     Intent result = new Intent(activity, UpdateInstallReceiver.class)
                             .setAction(UpdateInstallReceiver.ACTION_INSTALL_RESULT);
                     int flags = PendingIntent.FLAG_UPDATE_CURRENT;
