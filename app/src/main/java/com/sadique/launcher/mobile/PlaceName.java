@@ -1,6 +1,10 @@
 package com.sadique.launcher.mobile;
 
 import android.content.Context;
+import android.location.Address;
+import android.location.Geocoder;
+import java.util.List;
+import java.util.Locale;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -40,7 +44,7 @@ final class PlaceName {
     /** A cached name is reused for a day, or while the phone stays within ~2 km. */
     static final long PLACE_MAX_AGE_MILLIS = 24L * 60 * 60 * 1000;
     /** ~2 km in degrees (latitude). */
-    static final double PLACE_REUSE_DEGREES = 0.02;
+    static final double PLACE_REUSE_DEGREES = 0.005;
 
     private PlaceName() { }
 
@@ -97,15 +101,51 @@ final class PlaceName {
     static String resolve(Context context, double latitude, double longitude) {
         String cached = cachedName(context, latitude, longitude);
         if (cached != null) return cached;
-        String fresh = reverseGeocode(latitude, longitude);
+        String fresh = googleName(context, latitude, longitude);
+        if (fresh == null) fresh = reverseGeocode(latitude, longitude);
         if (fresh != null && !fresh.isEmpty()) {
             context.getSharedPreferences(WidgetKit.PREFS, Context.MODE_PRIVATE).edit()
                     .putString(PLACE_NAME_KEY, fresh)
-                    .putString(PLACE_LAT_KEY, Double.toString(Math.round(latitude * 100.0) / 100.0))
-                    .putString(PLACE_LON_KEY, Double.toString(Math.round(longitude * 100.0) / 100.0))
+                    .putString(PLACE_LAT_KEY, Double.toString(Math.round(latitude * 1000.0) / 1000.0))
+                    .putString(PLACE_LON_KEY, Double.toString(Math.round(longitude * 1000.0) / 1000.0))
                     .putLong(PLACE_AT_KEY, System.currentTimeMillis()).apply();
             return fresh;
         }
+        return null;
+    }
+
+
+    /** Place name from Android's built-in geocoder (Google data — the same
+     *  name Google Search/Maps shows, e.g. "54/2-L"), or null. Background
+     *  thread only. Nominatim stays as the fallback. */
+    private static String googleName(Context context, double latitude, double longitude) {
+        try {
+            if (!Geocoder.isPresent()) return null;
+            Geocoder geocoder = new Geocoder(context, Locale.ENGLISH);
+            List<Address> results;
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                java.util.concurrent.atomic.AtomicReference<List<Address>> box =
+                        new java.util.concurrent.atomic.AtomicReference<>();
+                geocoder.getFromLocation(latitude, longitude, 1, new Geocoder.GeocodeListener() {
+                    @Override public void onGeocode(List<Address> addresses) { box.set(addresses); done.countDown(); }
+                    @Override public void onError(String message) { done.countDown(); }
+                });
+                if (!done.await(8, java.util.concurrent.TimeUnit.SECONDS)) return null;
+                results = box.get();
+            } else {
+                //noinspection deprecation
+                results = geocoder.getFromLocation(latitude, longitude, 1);
+            }
+            if (results == null || results.isEmpty()) return null;
+            Address address = results.get(0);
+            String[] candidates = {address.getSubLocality(), address.getLocality(),
+                    address.getFeatureName(), address.getSubAdminArea()};
+            for (String candidate : candidates) {
+                if (candidate != null && !candidate.trim().isEmpty()
+                        && !candidate.trim().matches("[0-9]+")) return candidate.trim();
+            }
+        } catch (Exception ignored) { }
         return null;
     }
 
